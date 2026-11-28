@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/authContext";
 import { auth } from "@/lib/firebase";
@@ -13,8 +13,13 @@ export default function TelegramFinishPage() {
   const router = useRouter();
   const { loginWithCustomToken } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const startedRef = useRef(false);
 
   useEffect(() => {
+    // Эффект может сработать дважды (Strict Mode): первый запуск стирает токен из адреса, второй
+    // тогда видел пустой адрес и показывал ошибку, хотя вход уже шёл.
+    if (startedRef.current) return;
+    startedRef.current = true;
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const token = params.get("token");
     const ref = params.get("ref");

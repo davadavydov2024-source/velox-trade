@@ -162,24 +162,62 @@ async function handleAccountLinking(code: string, chatId: number, telegramUserna
   const regReqRef = db.collection("telegramRegisterRequests").doc(code);
   const regReqSnap = await regReqRef.get();
   if (regReqSnap.exists) {
-    const { email, displayName, status, age, username: wantedUsername } = regReqSnap.data() as { email: string; displayName: string; status: string; age?: number; username?: string };
+    const { email, displayName, status, age, username: wantedUsername, createdAt } = regReqSnap.data() as {
+      email: string; displayName: string; status: string; age?: number; username?: string; createdAt?: number;
+    };
 
     if (status === "done") {
       await sendTelegramMessage(chatId, "Этот аккаунт уже зарегистрирован. Просто открой сайт и войди по коду.");
       return true;
     }
+    if (status === "failed") {
+      await sendTelegramMessage(chatId, "Эта заявка отменена. Вернись на сайт и начни регистрацию заново.");
+      return true;
+    }
+    if (!createdAt || Date.now() - createdAt > 30 * 60 * 1000) {
+      await regReqRef.update({ status: "failed", reason: "expired" }).catch(() => {});
+      await sendTelegramMessage(chatId, "Ссылка устарела (прошло больше 30 минут). Вернись на сайт и начни регистрацию заново.");
+      return true;
+    }
+
+    // Занимаем заявку атомарно: двойное нажатие Start (или повторная доставка вебхука) раньше могло
+    // создать аккаунт дважды или выдать два кода входа.
+    const claimed = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(regReqRef);
+      const d = snap.data() as { status?: string; processingAt?: number } | undefined;
+      const stuck = d?.status === "processing" && Date.now() - (d.processingAt ?? 0) > 60_000;
+      if (d?.status !== "pending" && !stuck) return false;
+      tx.update(regReqRef, { status: "processing", processingAt: Date.now(), chatId });
+      return true;
+    });
+    if (!claimed) {
+      await sendTelegramMessage(chatId, "Регистрация уже обрабатывается — подожди пару секунд, страница сайта обновится сама.");
+      return true;
+    }
 
     const auth = adminAuth();
-    let uid: string;
+
+    // ВАЖНО: раньше, если аккаунт с такой почтой уже существовал, бот выдавал код входа В ЭТОТ
+    // аккаунт и перепривязывал его Telegram — любой мог указать чужую почту и войти под чужим
+    // аккаунтом. Теперь существующий аккаунт через эту ссылку не открывается никогда.
+    let emailTaken = false;
     try {
-      const existing = await auth.getUserByEmail(email);
-      uid = existing.uid;
+      await auth.getUserByEmail(email);
+      emailTaken = true;
     } catch {
-      // Владение аккаунтом здесь уже подтверждено самим фактом открытия бота (Telegram — и есть
-      // подтверждение), поэтому отдельный код на почту не требуем — почта у нас не настроена, и
-      // именно из-за него регистрация падала. Почту при этом честно НЕ считаем подтверждённой.
+      // аккаунта нет — можно создавать
+    }
+    if (emailTaken) {
+      await regReqRef.update({ status: "failed", reason: "email-exists" });
+      await sendTelegramMessage(chatId, "Аккаунт с такой почтой уже существует. Войди на сайте по почте и паролю (или через уже привязанный Telegram).");
+      return true;
+    }
+
+    try {
+      // Владение аккаунтом подтверждает сам факт открытия бота в Telegram. Почту при этом честно
+      // НЕ считаем подтверждённой (emailVerified: false).
       const created = await auth.createUser({ email, displayName, emailVerified: false });
-      uid = created.uid;
+      const uid = created.uid;
       await db.collection("users").doc(uid).set({
         email,
         displayName,
@@ -195,9 +233,8 @@ async function handleAccountLinking(code: string, chatId: number, telegramUserna
         ...(age !== undefined ? { age } : {}),
       });
 
-      // Юзернейм, выбранный при регистрации: занимаем его здесь, на сервере (create() падает, если
-      // имя уже занято — тогда просто оставляем без юзернейма, и сайт попросит придумать другой при
-      // первом входе, см. UsernameGate).
+      // Юзернейм, выбранный при регистрации: занимаем на сервере (create() падает, если имя уже
+      // занято — тогда сайт попросит придумать другой при первом входе, см. UsernameGate).
       if (wantedUsername && /^[a-z0-9_]{3,20}$/.test(wantedUsername)) {
         try {
           await db.collection("usernames").doc(wantedUsername).create({ uid, createdAt: Date.now() });
@@ -206,23 +243,28 @@ async function handleAccountLinking(code: string, chatId: number, telegramUserna
           // имя занято — не критично для регистрации
         }
       }
+
+      await db.collection("telegramLinks").doc(uid).set({ chatId, telegramUsername, linkedAt: Date.now() });
+
+      const loginCode = generateSixDigitCode();
+      await db.collection("loginCodes").doc(uid).set({
+        code: loginCode,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        attempts: 0,
+      });
+
+      await regReqRef.update({ status: "done", uid });
+      await sendTelegramMessage(
+        chatId,
+        `Аккаунт ${SITE_NAME} создан! Код для входа на сайте: ${loginCode}\nВведи его на странице входа (вкладка «Код в Telegram»). Код действителен 10 минут.`
+      );
+    } catch (err) {
+      console.error("telegram register error:", err);
+      // Возвращаем заявку в «ожидание», чтобы человек мог нажать Start ещё раз, а не застрял.
+      await regReqRef.update({ status: "pending" }).catch(() => {});
+      await sendTelegramMessage(chatId, "Не получилось создать аккаунт — попробуй ещё раз: нажми Start или вернись на сайт и начни заново.");
     }
-
-    await db.collection("telegramLinks").doc(uid).set({ chatId, telegramUsername, linkedAt: Date.now() });
-
-    const loginCode = generateSixDigitCode();
-    await db.collection("loginCodes").doc(uid).set({
-      code: loginCode,
-      createdAt: Date.now(),
-      expiresAt: Date.now() + 10 * 60 * 1000,
-      attempts: 0,
-    });
-
-    await regReqRef.update({ status: "done", uid });
-    await sendTelegramMessage(
-      chatId,
-      `Аккаунт ${SITE_NAME} создан! Код для входа на сайте: ${loginCode}\nВведи его на странице входа (вкладка «Код в Telegram»). Код действителен 10 минут.`
-    );
     return true;
   }
 

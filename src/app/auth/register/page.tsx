@@ -60,7 +60,57 @@ function passwordStrength(pw: string): { score: number; label: string; color: st
   return { score, label: labels[score], color: colors[score] };
 }
 
-const STEP_LABELS = ["Старт", "Данные", "Telegram"];
+const STEP_LABELS = ["Старт", "Данные", "Почта"];
+
+/**
+ * Поле для 6-значного кода: шесть красивых ячеек поверх одного настоящего input — так работают вставка
+ * из буфера, автоподстановка кода из SMS/почты на телефоне и обычная клавиатура.
+ */
+function OtpInput({ value, onChange, disabled, error }: { value: string; onChange: (v: string) => void; disabled?: boolean; error?: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <div className="relative" onClick={() => ref.current?.focus()}>
+      <div className="flex justify-center gap-1.5 sm:gap-2">
+        {Array.from({ length: 6 }).map((_, i) => {
+          const active = focused && i === Math.min(value.length, 5);
+          return (
+            <div
+              key={i}
+              className={`flex-1 min-w-0 max-w-[46px] h-14 rounded-[12px] border flex items-center justify-center text-2xl font-mono font-bold transition-all duration-150 ${
+                error
+                  ? "border-red-400/60 bg-red-400/5 text-red-300"
+                  : active
+                  ? "border-accent bg-accent/10 text-white ring-2 ring-accent/30"
+                  : value[i]
+                  ? "border-accent/40 bg-surface text-white"
+                  : "border-border bg-surface text-white/30"
+              }`}
+            >
+              {value[i] ?? (active ? <span className="w-px h-6 bg-accent animate-pulse" /> : "")}
+            </div>
+          );
+        })}
+      </div>
+      <input
+        ref={ref}
+        value={value}
+        disabled={disabled}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9]*"
+        aria-label="Код из письма"
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-text text-base"
+      />
+    </div>
+  );
+}
 
 function RegisterInner() {
   const { register, refreshProfile } = useAuth();
@@ -92,6 +142,13 @@ function RegisterInner() {
     setStep((s) => Math.min(2, s + 1) as Step);
   }
   function goBack() {
+    // Возврат из «ссылка на бота» / «ввод кода» сбрасывает промежуточное состояние — иначе при
+    // повторном входе на шаг человек видел бы старую ссылку или старый код.
+    if (mode === "telegram" && step === 1) resetTelegramFlow();
+    if (mode === "password" && step === 2) {
+      setEmailCode("");
+      setCodeError(null);
+    }
     setDir(-1);
     setStep((s) => Math.max(0, s - 1) as Step);
   }
@@ -108,11 +165,13 @@ function RegisterInner() {
   const [emailTouched, setEmailTouched] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // --- обязательное подтверждение через Telegram-бота (шаг 2 пути "пароль") ---
-  const [tgvToken, setTgvToken] = useState<string | null>(null);
-  const [tgvUrl, setTgvUrl] = useState<string | null>(null);
-  const [tgvSent, setTgvSent] = useState(false);
-  const [tgvCode, setTgvCode] = useState("");
+  // --- подтверждение почты кодом из письма (шаг 2 пути "пароль") ---
+  const [emailCode, setEmailCode] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [resendIn, setResendIn] = useState(0);
+  const [resending, setResending] = useState(false);
+  const confirmingRef = useRef(false);
+  const [emailStatus, setEmailStatus] = useState<{ state: "idle" | "checking" | "ok" | "bad"; message?: string; suggestion?: string }>({ state: "idle" });
 
   // --- регистрация через Telegram ---
   const [tgName, setTgName] = useState("");
@@ -122,7 +181,17 @@ function RegisterInner() {
   const [tgCode, setTgCode] = useState<string | null>(null);
   const [tgCreating, setTgCreating] = useState(false);
   const [tgConfirmed, setTgConfirmed] = useState(false);
+  const [tgError, setTgError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  function resetTelegramFlow() {
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = null;
+    setTgLinkUrl(null);
+    setTgCode(null);
+    setTgConfirmed(false);
+    setTgError(null);
+  }
 
   useEffect(() => {
     return () => {
@@ -130,24 +199,52 @@ function RegisterInner() {
     };
   }, []);
 
-  // Ждём, пока человек откроет бота и нажмёт Start — как только бот отправил код в Telegram,
-  // показываем поле для его ввода.
+  // Обратный отсчёт до возможности запросить код повторно.
   useEffect(() => {
-    if (step !== 2 || !tgvToken || tgvSent) return;
-    const id = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/auth/tg-verify/status?token=${tgvToken}`);
-        const data = await res.json();
-        if (data.sent) setTgvSent(true);
-      } catch {
-        // сеть моргнула — попробуем на следующем тике
-      }
-    }, 2500);
-    return () => clearInterval(id);
-  }, [step, tgvToken, tgvSent]);
+    if (resendIn <= 0) return;
+    const id = setTimeout(() => setResendIn((n) => n - 1), 1000);
+    return () => clearTimeout(id);
+  }, [resendIn]);
 
-  // Шаг 1 -> 2: все данные введены одной формой — проверяем и запускаем обязательное
-  // подтверждение через Telegram-бота.
+  // Живая проверка адреса: формат, одноразовые домены, опечатки, наличие почтового сервера.
+  useEffect(() => {
+    if (mode !== "password") return;
+    const value = email.trim();
+    if (!EMAIL_RE.test(value)) {
+      setEmailStatus({ state: "idle" });
+      return;
+    }
+    setEmailStatus({ state: "checking" });
+    const ctrl = new AbortController();
+    const id = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/auth/email-check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: value }),
+          signal: ctrl.signal,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok && !data.error) return setEmailStatus({ state: "idle" });
+        if (res.status === 429 || res.status >= 500) return setEmailStatus({ state: "idle" }); // сервер всё равно проверит при отправке кода
+        setEmailStatus(data.ok ? { state: "ok" } : { state: "bad", message: data.error, suggestion: data.suggestion });
+      } catch {
+        if (!ctrl.signal.aborted) setEmailStatus({ state: "idle" });
+      }
+    }, 600);
+    return () => {
+      clearTimeout(id);
+      ctrl.abort();
+    };
+  }, [email, mode]);
+
+  // Как только введена шестая цифра — проверяем код сразу, без отдельного нажатия кнопки.
+  useEffect(() => {
+    if (step === 2 && mode === "password" && emailCode.length === 6 && !loading) void confirmEmailCode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emailCode]);
+
+  // Шаг 1 -> 2: все данные введены одной формой — проверяем и отправляем код подтверждения на почту.
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
@@ -172,58 +269,98 @@ function RegisterInner() {
       toast("warning", "Пароль должен быть не короче 6 символов");
       return;
     }
+    if (emailStatus.state === "bad") {
+      toast("warning", emailStatus.message || "Проверь адрес почты");
+      return;
+    }
     setLoading(true);
     try {
       if (!(await isUsernameAvailable(username))) {
         toast("warning", "Этот юзернейм уже занят");
         return;
       }
-      const res = await fetch("/api/auth/tg-verify/start", {
+      const res = await fetch("/api/auth/email-code/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast("error", data.error || "Не удалось начать подтверждение");
+        if (res.status === 429 && data.retryAfter) {
+          // код только что отправляли — пускаем на ввод, он уже в почте
+          toast("warning", "Код уже отправлен — проверь почту");
+          setEmailCode("");
+          setCodeError(null);
+          setResendIn(data.retryAfter);
+          goNext();
+          return;
+        }
+        if (data.suggestion) setEmailStatus({ state: "bad", message: data.error, suggestion: data.suggestion });
+        toast("error", data.error || "Не удалось отправить код");
         return;
       }
-      setTgvToken(data.token);
-      setTgvUrl(data.botUrl);
-      setTgvSent(false);
-      setTgvCode("");
+      setEmailCode("");
+      setCodeError(null);
+      setResendIn(30);
       goNext();
     } catch {
-      toast("error", "Не удалось начать подтверждение");
+      toast("error", "Не удалось отправить код");
     } finally {
       setLoading(false);
     }
   }
 
-  // Шаг 5: код из Telegram введён — проверяем, создаём аккаунт и привязываем этот же Telegram.
-  async function handleConfirmTelegramCode(e: React.FormEvent) {
-    e.preventDefault();
-    if (!tgvToken) return;
-    setLoading(true);
+  async function resendCode() {
+    setResending(true);
     try {
-      const res = await fetch("/api/auth/tg-verify/confirm", {
+      const res = await fetch("/api/auth/email-code/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: tgvToken, code: tgvCode.trim() }),
+        body: JSON.stringify({ email: email.trim() }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast("error", data.error || "Не удалось проверить код");
+        if (data.retryAfter) setResendIn(data.retryAfter);
+        toast("error", data.error || "Не удалось отправить код");
+        return;
+      }
+      setEmailCode("");
+      setCodeError(null);
+      setResendIn(30);
+      toast("success", "Новый код отправлен на почту");
+    } catch {
+      toast("error", "Не удалось отправить код");
+    } finally {
+      setResending(false);
+    }
+  }
+
+  // Шаг 2: код из письма введён — проверяем, создаём аккаунт и помечаем почту подтверждённой.
+  async function confirmEmailCode(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (confirmingRef.current || emailCode.length !== 6) return;
+    confirmingRef.current = true;
+    setLoading(true);
+    setCodeError(null);
+    try {
+      const res = await fetch("/api/auth/email-code/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), code: emailCode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCodeError(data.error || "Не удалось проверить код");
+        setEmailCode("");
         return;
       }
 
       // Пока идёт регистрация, окно «придумай юзернейм» (UsernameGate) не показываем.
       try { sessionStorage.setItem("registering-username", "1"); } catch {}
-      await register(email, password, name, language, Number(age));
+      await register(email.trim(), password, name.trim(), language, Number(age), { skipVerificationEmail: true });
       try {
         if (auth.currentUser) {
           await saveMyUsername(auth.currentUser.uid, username);
-          await refreshProfile();
         }
       } catch {
         // Успели занять между проверкой и созданием аккаунта — сайт попросит выбрать другой.
@@ -232,19 +369,21 @@ function RegisterInner() {
         try { sessionStorage.removeItem("registering-username"); } catch {}
       }
 
+      // Сервер сам ставит emailVerified:true — он видит, что код для ЭТОЙ почты уже подтверждён.
       try {
         const idToken = await auth.currentUser?.getIdToken();
         if (idToken) {
-          const fin = await fetch("/api/auth/tg-verify/finalize", {
+          const fin = await fetch("/api/auth/email-code/finalize", {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-            body: JSON.stringify({ token: tgvToken }),
           });
-          if (!fin.ok) toast("warning", "Аккаунт создан, но Telegram привязать не удалось — сделай это в профиле → «Безопасность»");
+          if (fin.ok) await auth.currentUser?.getIdToken(true);
+          else toast("warning", "Аккаунт создан, но отметить почту подтверждённой не удалось — это можно сделать позже в профиле");
         }
       } catch {
-        toast("warning", "Аккаунт создан, но Telegram привязать не удалось — сделай это в профиле → «Безопасность»");
+        toast("warning", "Аккаунт создан, но отметить почту подтверждённой не удалось — это можно сделать позже в профиле");
       }
+      try { await refreshProfile(); } catch {}
 
       if (refCode) {
         try {
@@ -260,13 +399,14 @@ function RegisterInner() {
           // Реферальный бонус не критичен для регистрации — молча игнорируем ошибку.
         }
       }
-      toast("success", "Аккаунт создан, Telegram подключён!");
+      toast("success", "Аккаунт создан, почта подтверждена!");
       celebrate("register");
       router.push("/profile");
     } catch (err: any) {
       try { sessionStorage.removeItem("registering-username"); } catch {}
       toast("error", translateAuthError(err?.code));
     } finally {
+      confirmingRef.current = false;
       setLoading(false);
     }
   }
@@ -283,6 +423,8 @@ function RegisterInner() {
       toast("warning", `Укажи реальный возраст (от ${MIN_AGE} до ${MAX_AGE})`);
       return;
     }
+    setTgError(null);
+    if (pollRef.current) clearInterval(pollRef.current);
     setTgCreating(true);
     try {
       if (!(await isUsernameAvailable(tgUsername))) {
@@ -300,17 +442,19 @@ function RegisterInner() {
           if (data.done) {
             setTgConfirmed(true);
             if (pollRef.current) clearInterval(pollRef.current);
+          } else if (data.failed) {
+            // бот отказал (почта уже занята) или заявка устарела — показываем причину и форму заново
+            if (pollRef.current) clearInterval(pollRef.current);
+            setTgError(data.message || "Не удалось завершить регистрацию — попробуй ещё раз.");
+            setTgLinkUrl(null);
+            setTgCode(null);
           }
         } catch {
           // сеть моргнула — просто попробуем на следующем тике
         }
       }, 3000);
     } catch (err: any) {
-      if (err?.code === "permission-denied") {
-        toast("error", "Нет доступа к базе данных. Проверь, что правила Firestore опубликованы.");
-      } else {
-        toast("error", "Не удалось начать регистрацию");
-      }
+      toast("error", err?.message || "Не удалось начать регистрацию");
     } finally {
       setTgCreating(false);
     }
@@ -523,19 +667,37 @@ function RegisterInner() {
                       type="email"
                       required
                       autoComplete="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       enterKeyHint="next"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       onBlur={() => setEmailTouched(true)}
                       placeholder={t("auth_email_placeholder")}
                       className={`input-field pl-10 pr-10 focus:ring-2 transition-shadow ${
-                        emailTouched && email && !EMAIL_RE.test(email.trim()) ? "border-red-400/60 focus:ring-red-400/20" : "focus:ring-accent/30"
+                        (emailTouched && email && !EMAIL_RE.test(email.trim())) || emailStatus.state === "bad"
+                          ? "border-red-400/60 focus:ring-red-400/20"
+                          : "focus:ring-accent/30"
                       }`}
                     />
-                    {EMAIL_RE.test(email.trim()) && <Check size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-green-400" />}
+                    {emailStatus.state === "ok" && <Check size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-green-400" />}
+                    {emailStatus.state === "checking" && (
+                      <span className="absolute right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full border-2 border-white/15 border-t-accent auth-spin-slow" />
+                    )}
                   </div>
-                  {emailTouched && email && !EMAIL_RE.test(email.trim()) && (
+                  {emailStatus.state === "bad" ? (
+                    <p className="text-[11px] text-red-400/90 mt-1 ml-1">
+                      {emailStatus.message}{" "}
+                      {emailStatus.suggestion && (
+                        <button type="button" onClick={() => setEmail(emailStatus.suggestion!)} className="underline text-accent">
+                          Исправить на {emailStatus.suggestion}
+                        </button>
+                      )}
+                    </p>
+                  ) : emailTouched && email && !EMAIL_RE.test(email.trim()) ? (
                     <p className="text-[11px] text-red-400/80 mt-1 ml-1">Проверь адрес — похоже, в нём ошибка</p>
+                  ) : (
+                    <p className="text-[11px] text-white/30 mt-1 ml-1">Пришлём 6-значный код — нужна настоящая почта.</p>
                   )}
                 </div>
 
@@ -618,77 +780,65 @@ function RegisterInner() {
                 </label>
 
                 <button
-                  disabled={loading || !agreed}
+                  disabled={loading || !agreed || emailStatus.state === "bad"}
                   className="btn-primary w-full py-3 disabled:opacity-50 hover:shadow-[0_0_24px_-4px_var(--color-accent)] transition-shadow"
                 >
-                  {loading ? "Готовим Telegram..." : "Далее — подтвердить в Telegram"}
+                  {loading ? "Отправляем код..." : "Далее — получить код на почту"}
                 </button>
               </form>
             )}
 
             {step === 2 && mode === "password" && (
-              <div className="space-y-5">
-                <p className="text-sm text-white/55 text-center">
-                  Подтверди регистрацию через Telegram-бота — код придёт туда, а не на почту.
-                </p>
-
-                <ol className="space-y-2.5">
-                  {[
-                    { n: 1, text: "Открой бота по кнопке ниже", done: !!tgvUrl && tgvSent },
-                    { n: 2, text: "Нажми «Start» — бот пришлёт код", done: tgvSent },
-                    { n: 3, text: "Введи 6 цифр кода здесь", done: false },
-                  ].map((row) => (
-                    <li key={row.n} className="flex items-center gap-3 text-sm">
-                      <span
-                        className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
-                          row.done ? "bg-green-500/20 text-green-400" : "bg-white/5 text-white/40"
-                        }`}
-                      >
-                        {row.done ? <Check size={13} strokeWidth={3} /> : row.n}
-                      </span>
-                      <span className={row.done ? "text-white/40 line-through decoration-white/20" : "text-white/70"}>{row.text}</span>
-                    </li>
-                  ))}
-                </ol>
-
-                {tgvUrl && (
-                  <a
-                    href={tgvUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-primary w-full py-3 text-sm flex items-center justify-center gap-2 hover:shadow-[0_0_24px_-4px_var(--color-accent)] transition-shadow"
-                  >
-                    <MessageCircle size={16} /> Открыть Telegram-бота <ExternalLink size={14} />
-                  </a>
-                )}
-
-                {!tgvSent ? (
-                  <div className="flex items-center justify-center gap-2 text-xs text-white/40">
-                    <span className="w-2 h-2 rounded-full bg-accent animate-pulse" /> Ждём, пока ты нажмёшь «Start»...
+              <form onSubmit={confirmEmailCode} className="space-y-5">
+                <div className="text-center space-y-3">
+                  <div className="relative w-14 h-14 mx-auto rounded-full bg-accent/10 ring-1 ring-accent/30 flex items-center justify-center">
+                    <Mail size={22} className="text-accent" />
+                    <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-accent animate-pulse" />
                   </div>
-                ) : (
-                  <form onSubmit={handleConfirmTelegramCode} className="space-y-3">
-                    <p className="text-xs text-green-400 text-center">Код отправлен в Telegram — введи его ниже</p>
-                    <input
-                      autoFocus
-                      required
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      value={tgvCode}
-                      onChange={(e) => setTgvCode(e.target.value.replace(/\D/g, ""))}
-                      placeholder="• • • • • •"
-                      className="input-field text-center text-xl tracking-[10px] font-mono focus:ring-2 focus:ring-accent/30 transition-shadow"
-                    />
-                    <button
-                      disabled={loading || tgvCode.length !== 6}
-                      className="btn-primary w-full py-3 disabled:opacity-50 hover:shadow-[0_0_24px_-4px_var(--color-accent)] transition-shadow"
-                    >
-                      {loading ? t("auth_submit_creating") : t("auth_submit_register")}
+                  <div>
+                    <p className="text-base font-semibold text-white">Проверь почту</p>
+                    <p className="text-sm text-white/50 mt-1">
+                      Мы отправили 6-значный код на
+                      <br />
+                      <span className="text-white/80 font-medium break-all">{email.trim()}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <OtpInput
+                  value={emailCode}
+                  onChange={(v) => {
+                    setEmailCode(v);
+                    setCodeError(null);
+                  }}
+                  disabled={loading}
+                  error={!!codeError}
+                />
+                {codeError && <p className="text-xs text-red-400 text-center -mt-2">{codeError}</p>}
+
+                <button
+                  disabled={loading || emailCode.length !== 6}
+                  className="btn-primary w-full py-3 disabled:opacity-50 hover:shadow-[0_0_24px_-4px_var(--color-accent)] transition-shadow"
+                >
+                  {loading ? t("auth_submit_creating") : "Подтвердить и создать аккаунт"}
+                </button>
+
+                <div className="text-center text-xs text-white/40 space-y-1.5">
+                  <p>Письма нет? Загляни в папку «Спам» — иногда оно попадает туда.</p>
+                  {resendIn > 0 ? (
+                    <p>Отправить код ещё раз можно через {resendIn} сек.</p>
+                  ) : (
+                    <button type="button" onClick={resendCode} disabled={resending} className="text-accent hover:underline disabled:opacity-50">
+                      {resending ? "Отправляем..." : "Отправить код ещё раз"}
                     </button>
-                  </form>
-                )}
-              </div>
+                  )}
+                  <div>
+                    <button type="button" onClick={goBack} className="text-white/40 hover:text-white/70 underline">
+                      Изменить почту
+                    </button>
+                  </div>
+                </div>
+              </form>
             )}
 
             {step >= 1 && mode === "telegram" && (
@@ -735,6 +885,7 @@ function RegisterInner() {
                   </div>
                 ) : (
                   <form onSubmit={handleStartTelegramRegister} className="space-y-4">
+                    {tgError && <p className="text-xs text-red-400 bg-red-400/10 rounded-btn px-3 py-2">{tgError}</p>}
                     <div className="relative group">
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30 group-focus-within:text-accent transition-colors" size={18} />
                       <input

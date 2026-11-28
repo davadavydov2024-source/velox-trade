@@ -44,7 +44,7 @@ interface AuthContextValue {
   refreshProfile: () => Promise<UserProfile | null>;
   login: (email: string, password: string) => Promise<void>;
   loginWithCustomToken: (token: string) => Promise<void>;
-  register: (email: string, password: string, name: string, language?: "ru" | "en" | "zh", age?: number) => Promise<void>;
+  register: (email: string, password: string, name: string, language?: "ru" | "en" | "zh", age?: number, opts?: { skipVerificationEmail?: boolean }) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
@@ -154,7 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signInWithCustomToken(auth, token);
   }
 
-  async function register(email: string, password: string, name: string, language?: "ru" | "en" | "zh", age?: number) {
+  async function register(email: string, password: string, name: string, language?: "ru" | "en" | "zh", age?: number, opts?: { skipVerificationEmail?: boolean }) {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     await updateProfile(cred.user, { displayName: name });
     // Firebase Auth сам шлёт письмо со ссылкой подтверждения — работает из коробки, без SMTP/
@@ -162,7 +162,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // собственную отправку, не связанную с нашими SMTP_*/RESEND_*/BREVO_* попытками выше).
     // Пока пользователь не перейдёт по ссылке — emailVerified остаётся false (см. syncEmailVerified
     // в users.ts, который подхватывает это значение при каждом входе).
-    await sendEmailVerification(cred.user);
+    // Если почту уже подтвердили кодом (/api/auth/email-code/*), ссылку от Firebase не шлём —
+    // emailVerified выставит сервер в /api/auth/email-code/finalize.
+    if (!opts?.skipVerificationEmail) await sendEmailVerification(cred.user);
     await ensureUserProfile(cred.user.uid, email, name, undefined, language, age);
   }
 

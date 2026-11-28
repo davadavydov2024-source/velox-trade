@@ -1,29 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebaseAdmin";
+import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { sendMail } from "@/lib/mailer";
 import { rateLimit, ipKey } from "@/lib/apiRateLimit";
 import { randomCode6 } from "@/lib/secureRandom";
+import { validateEmail } from "@/lib/emailValidation";
+import { verificationEmail } from "@/lib/emailTemplates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CODE_TTL_MS = 10 * 60 * 1000; // 10 минут
 const RESEND_COOLDOWN_MS = 30 * 1000; // не чаще раза в 30 секунд на один email
 
 /**
- * Шаг 1 верификации почты при регистрации: генерируем 6-значный код и кладём письмо в коллекцию
- * "mail" — её разбирает уже настроенное в проекте расширение Firebase "Trigger Email from
- * Firestore" (см. lib/firebaseMail.ts, там та же схема для рассылок, просто в bcc, а не to).
+ * Шаг 1 регистрации: проверяем адрес (формат, одноразовые домены, MX), что аккаунта с ним ещё нет,
+ * генерируем 6-значный код и отправляем письмо через lib/mailer (SMTP_USER + SMTP_PASS).
  */
 export async function POST(req: NextRequest) {
   try {
     if (!(await rateLimit(ipKey(req, "email_send"), 10, 60 * 60_000))) {
       return NextResponse.json({ error: "Слишком много запросов, попробуй позже" }, { status: 429 });
     }
-    const { email } = await req.json();
-    const normalized = typeof email === "string" ? email.trim().toLowerCase() : "";
-    if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-      return NextResponse.json({ error: "Некорректный email" }, { status: 400 });
+    const body = await req.json();
+    const check = await validateEmail(body?.email);
+    if (!check.ok) {
+      return NextResponse.json({ error: check.error, suggestion: check.suggestion }, { status: 400 });
+    }
+    const normalized = check.email;
+
+    try {
+      await adminAuth().getUserByEmail(normalized);
+      return NextResponse.json({ error: "Этот email уже зарегистрирован — войди в аккаунт" }, { status: 409 });
+    } catch (e: any) {
+      if (e?.code && e.code !== "auth/user-not-found") throw e;
     }
 
     const db = adminDb();
@@ -31,21 +39,20 @@ export async function POST(req: NextRequest) {
     const snap = await ref.get();
     const existing = snap.exists ? (snap.data() as { createdAt: number }) : null;
     if (existing && Date.now() - existing.createdAt < RESEND_COOLDOWN_MS) {
-      return NextResponse.json({ error: "Код уже отправлен, подожди немного перед повторной отправкой" }, { status: 429 });
+      const wait = Math.ceil((RESEND_COOLDOWN_MS - (Date.now() - existing.createdAt)) / 1000);
+      return NextResponse.json({ error: `Код уже отправлен — повторно можно через ${wait} сек.`, retryAfter: wait }, { status: 429 });
     }
 
     const code = randomCode6();
     await ref.set({ code, createdAt: Date.now(), attempts: 0, verified: false });
 
-    await sendMail(
-      normalized,
-      `${code} — код подтверждения регистрации`,
-      `<div style="font-family:sans-serif;font-size:15px;line-height:1.6;color:#111;">
-        <p>Твой код для завершения регистрации:</p>
-        <p style="font-size:28px;font-weight:700;letter-spacing:4px;margin:16px 0;">${code}</p>
-        <p style="color:#666;font-size:13px;">Код действует 10 минут. Если ты не запрашивал(а) регистрацию — просто игнорируй это письмо.</p>
-      </div>`
-    );
+    const { subject, html } = verificationEmail(code);
+    try {
+      await sendMail(normalized, subject, html);
+    } catch (err) {
+      await ref.delete().catch(() => {}); // письмо не ушло — не держим «мёртвый» код и не блокируем повтор
+      throw err;
+    }
 
     return NextResponse.json({ ok: true });
   } catch (err: any) {
@@ -53,6 +60,6 @@ export async function POST(req: NextRequest) {
     if (err?.message?.includes("не настроен")) {
       return NextResponse.json({ error: "Отправка почты не настроена на сервере — обратись к разработчику" }, { status: 500 });
     }
-    return NextResponse.json({ error: "Не удалось отправить код" }, { status: 500 });
+    return NextResponse.json({ error: "Не удалось отправить код. Проверь адрес и попробуй ещё раз" }, { status: 500 });
   }
 }

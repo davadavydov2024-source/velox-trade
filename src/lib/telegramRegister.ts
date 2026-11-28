@@ -1,21 +1,15 @@
-import { randomToken as secureRandomToken } from "./secureRandom";
-import { doc, setDoc } from "firebase/firestore";
-import { db } from "./firebase";
-
-function randomCode(): string {
-  return secureRandomToken(10);
-}
-
-/** Создаёт заявку на регистрацию нового аккаунта через Telegram и возвращает код для deep-ссылки на бота. */
-export async function createTelegramRegisterRequest(email: string, displayName: string, age?: number, username?: string): Promise<string> {
-  const code = randomCode();
-  await setDoc(doc(db, "telegramRegisterRequests", code), {
-    email: email.trim().toLowerCase(),
-    displayName: displayName.trim(),
-    status: "pending",
-    createdAt: Date.now(),
-    ...(age !== undefined ? { age } : {}),
-    ...(username ? { username: username.trim().toLowerCase() } : {}),
+/**
+ * Создаёт заявку на регистрацию через Telegram и возвращает код для deep-ссылки на бота.
+ * Заявку создаёт сервер (/api/auth/tg-register/start) — он проверяет данные и почту.
+ * Бросает Error с понятным текстом, который можно показать пользователю.
+ */
+export async function createTelegramRegisterRequest(email: string, displayName: string, age: number, username: string): Promise<string> {
+  const res = await fetch("/api/auth/tg-register/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, name: displayName, age, username }),
   });
-  return code;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.code) throw new Error(data.error || "Не удалось начать регистрацию");
+  return data.code as string;
 }

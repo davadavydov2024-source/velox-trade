@@ -130,6 +130,7 @@ function smtpSend(o: SmtpOpts): Promise<void> {
         `To: <${o.to}>`,
         `Subject: ${mimeWord(o.subject.replace(/[\r\n]+/g, " "))}`,
         `Date: ${new Date().toUTCString()}`,
+        `Message-ID: <${Date.now().toString(36)}.${Math.random().toString(36).slice(2)}@${o.user.split("@")[1] || "localhost"}>`,
         "MIME-Version: 1.0",
         "Content-Type: text/html; charset=UTF-8",
         "Content-Transfer-Encoding: base64",

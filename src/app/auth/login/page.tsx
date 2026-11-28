@@ -42,6 +42,9 @@ function LoginInner() {
       "session-expired": "Сессия входа истекла — нажми «Войти через Telegram» ещё раз",
       "state-mismatch": "Не удалось подтвердить вход — попробуй ещё раз",
       "token-exchange": "Telegram отклонил вход. Проверь Client ID/Secret и Redirect URI в BotFather",
+      "no-id-token": "Telegram не вернул данные для входа — попробуй ещё раз",
+      "no-user": "Telegram не передал профиль — попробуй ещё раз",
+      failed: "Не удалось войти через Telegram. Попробуй ещё раз или войди по почте",
     };
     toast("error", messages[code] ?? "Не удалось войти через Telegram. Попробуй ещё раз");
     window.history.replaceState(null, "", window.location.pathname);
