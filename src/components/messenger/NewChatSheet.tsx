@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bookmark, Check, Megaphone, Search, Users, UserRound, X } from "lucide-react";
+import { Bookmark, Check, Lock, Megaphone, Search, Users, UserRound, X } from "lucide-react";
 import { useToast } from "@/lib/toastContext";
 import { mApi, MApiError } from "./api";
 import { Avatar, Sheet, Spinner, TagChip, VerifiedBadge, VerifyMark } from "./ui";
@@ -9,6 +9,7 @@ import { StatusBadge } from "./StatusBadge";
 import { cacheAccounts } from "./hooks";
 import { MAccount, MChatType } from "./mtypes";
 import { lastSeenText } from "./util";
+import { deleteChatKey, e2eSupported, generateChatKey, saveChatKey } from "./e2e";
 
 /** Поиск людей по имени или @username (GET /api/messenger/search?q=). */
 export function usePeopleSearch(q: string, enabled = true) {
@@ -59,7 +60,7 @@ export function PersonRow({ acc, selected, onPress, right }: { acc: MAccount; se
   );
 }
 
-type Mode = "menu" | "dm" | "group" | "channel";
+type Mode = "menu" | "dm" | "secret" | "group" | "channel";
 
 export function NewChatSheet({ open, onClose, me, myHandle, onOpenChat }: { open: boolean; onClose: () => void; me: string; myHandle: string; onOpenChat: (chatId: string) => void }) {
   const { toast } = useToast();
@@ -134,15 +135,34 @@ export function NewChatSheet({ open, onClose, me, myHandle, onOpenChat }: { open
     }
   };
 
+  /** 🔒 Секретный чат: ключ создаётся здесь, на устройстве; на сервер уходит только публичная часть. */
+  const createSecret = async (a: MAccount) => {
+    setBusy(true);
+    try {
+      if (!e2eSupported()) throw new Error("Этот браузер не поддерживает шифрование");
+      const kp = await generateChatKey();
+      const res = await mApi<{ chatId?: string }>("chats", { type: "dm", secret: true, memberHandles: [a.handle], pub: kp.pubStr });
+      if (!res.chatId) throw new Error("Не удалось создать секретный чат");
+      try { await saveChatKey(res.chatId, kp.priv, kp.pubStr); }
+      catch (e) { await deleteChatKey(res.chatId).catch(() => {}); throw new Error("Не удалось сохранить ключ на устройстве"); }
+      close();
+      onOpenChat(res.chatId);
+    } catch (err) {
+      toast("error", err instanceof MApiError ? err.message : (err as Error)?.message || "Не удалось создать секретный чат");
+      setBusy(false);
+    }
+  };
+
   const togglePick = (a: MAccount) => setPicked((p) => (p.some((x) => x.uid === a.uid) ? p.filter((x) => x.uid !== a.uid) : [...p, a]));
   const people = results.filter((r) => r.uid !== me);
 
   return (
-    <Sheet open={open} onClose={close} title={mode === "menu" ? "Новое сообщение" : mode === "dm" ? "Личное сообщение" : mode === "group" ? "Новая группа" : "Новый канал"} full={mode !== "menu"}>
+    <Sheet open={open} onClose={close} title={mode === "menu" ? "Новое сообщение" : mode === "dm" ? "Личное сообщение" : mode === "secret" ? "Секретный чат" : mode === "group" ? "Новая группа" : "Новый канал"} full={mode !== "menu"}>
       {mode === "menu" ? (
         <div className="pb-3">
           {[
             { m: "dm" as const, icon: <UserRound size={22} />, label: "Написать человеку", color: "#3390ec" },
+            { m: "secret" as const, icon: <Lock size={22} />, label: "Секретный чат (сквозное шифрование)", color: "#5e5ce6" },
             { m: "group" as const, icon: <Users size={22} />, label: "Создать группу", color: "#34c759" },
             { m: "channel" as const, icon: <Megaphone size={22} />, label: "Создать канал", color: "#ff9500" },
           ].map((i) => (
@@ -174,7 +194,7 @@ export function NewChatSheet({ open, onClose, me, myHandle, onOpenChat }: { open
               {loading && <Spinner size={16} />}
             </div>
           </div>
-          {mode !== "dm" && picked.length > 0 && (
+          {mode !== "dm" && mode !== "secret" && picked.length > 0 && (
             <div className="flex flex-wrap gap-2 px-4 pb-2">
               {picked.map((p) => (
                 <button key={p.uid} onClick={() => togglePick(p)} className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full text-[13px]" style={{ background: "var(--mx-surface2)" }}>
@@ -194,6 +214,8 @@ export function NewChatSheet({ open, onClose, me, myHandle, onOpenChat }: { open
           {people.map((a) =>
             mode === "dm" ? (
               <PersonRow key={a.uid} acc={a} onPress={() => !busy && create("dm", [a.handle])} />
+            ) : mode === "secret" ? (
+              <PersonRow key={a.uid} acc={a} onPress={() => !busy && createSecret(a)} />
             ) : (
               <PersonRow key={a.uid} acc={a} selected={picked.some((x) => x.uid === a.uid)} onPress={() => togglePick(a)} />
             )
@@ -205,7 +227,7 @@ export function NewChatSheet({ open, onClose, me, myHandle, onOpenChat }: { open
               <div className="min-w-0 flex-1"><p className="font-medium truncate">{c.title}</p><p className="text-[13px] mx-muted truncate">@{c.handle} · {c.subscribers} подписчиков · нажми, чтобы подписаться</p></div>
             </button>
           ))}
-          {mode !== "dm" && (
+          {mode !== "dm" && mode !== "secret" && (
             <div className="fixed-bottom sticky bottom-0 p-4" style={{ background: "linear-gradient(transparent, var(--mx-surface) 35%)" }}>
               <button className="mx-btn" disabled={mode === "group" && picked.length === 0} onClick={() => setStep("details")}>
                 Далее{picked.length ? ` (${picked.length})` : ""}

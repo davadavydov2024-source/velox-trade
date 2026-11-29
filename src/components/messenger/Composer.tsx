@@ -41,6 +41,7 @@ export function Composer({
   onSendVideoNote,
   onSendSticker,
   onTyping,
+  secret = false,
 }: {
   chatId: string;
   disabledReason?: string;
@@ -60,6 +61,8 @@ export function Composer({
   onSendVideoNote: (v: RecordedVideo) => void;
   onSendSticker?: (pack: string, index: number) => void;
   onTyping: () => void;
+  /** секретный чат: только текст — без вложений, голосовых и стикеров */
+  secret?: boolean;
 }) {
   const { toast } = useToast();
   const enterToSend = useMxPrefs((s) => s.enterToSend);
@@ -385,9 +388,11 @@ export function Composer({
           </div>
         ) : (
           <>
-            <button onClick={() => setAttachOpen(true)} className="w-11 h-11 rounded-full flex items-center justify-center mx-muted shrink-0" aria-label="Прикрепить">
-              <Paperclip size={23} />
-            </button>
+            {!secret && (
+              <button onClick={() => setAttachOpen(true)} className="w-11 h-11 rounded-full flex items-center justify-center mx-muted shrink-0" aria-label="Прикрепить">
+                <Paperclip size={23} />
+              </button>
+            )}
             <div className="mx-composer-field flex-1 flex items-end rounded-[22px] pl-4 pr-1" style={{ background: "var(--mx-surface)", border: "1px solid var(--mx-line)" }}>
               <textarea
                 ref={taRef}
@@ -427,7 +432,7 @@ export function Composer({
           >
             {editing ? <Check size={22} /> : <Send size={20} className="ml-0.5" />}
           </button>
-        ) : !MX_FEATURES.upload ? (
+        ) : !MX_FEATURES.upload || secret ? (
           <button disabled className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 opacity-40" style={{ background: "var(--mx-surface)", color: "var(--mx-muted)" }} aria-label="Отправить">
             <Send size={20} className="ml-0.5" />
           </button>

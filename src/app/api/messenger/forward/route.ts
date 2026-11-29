@@ -22,6 +22,7 @@ export async function POST(req: NextRequest) {
   for (const id of toIds) {
     const t = await loadChat(id, me.uid);
     if ("error" in t) return t.error;
+    if (t.chat.secret) return fail("В секретный чат пересылать нельзя", 403);
     if (!canDo(t.chat, me.uid, "sendMessages")) return fail("Тебе нельзя писать в один из выбранных чатов", 403);
     if (await isDmBlocked(t.chat, me.uid)) return fail("Нельзя писать этому пользователю", 403);
     targets.push(t.chat);

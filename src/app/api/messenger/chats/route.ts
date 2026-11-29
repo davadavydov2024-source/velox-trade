@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { rateLimit } from "@/lib/rateLimit";
+import { FieldValue } from "firebase-admin/firestore";
+import { sendWebPush } from "@/lib/webPushServer";
+import { validPub } from "@/lib/messenger/e2eServer";
+import { isBotUid } from "@/lib/messenger/bots";
+import { SUPPORT_UID } from "@/lib/messenger/support";
+import { DATING_UID } from "@/lib/messenger/dating";
 import { dmChatId, fail, HANDLE_RE, SERVICE_UID, requireMessenger, uidByHandle } from "@/lib/messenger/server";
 
 export const runtime = "nodejs";
@@ -33,6 +39,28 @@ export async function POST(req: NextRequest) {
   if (uids.includes(SERVICE_UID)) return fail("Это служебный аккаунт — ему писать нельзя", 403);
   const db = adminDb();
   const now = Date.now();
+
+  // 🔒 Секретный чат со сквозным шифрованием: отдельный чат на пару устройств. Создатель присылает публичный ключ,
+  // собеседник принимает приглашение (/api/messenger/e2e) со своим ключом. Приватные ключи сервер никогда не видит.
+  if (b.type === "dm" && b.secret === true) {
+    if (uids.length !== 1 || uids[0] === me.uid) return fail("Секретный чат — только с другим человеком");
+    if (isBotUid(uids[0]) || uids[0] === SUPPORT_UID || uids[0] === DATING_UID) return fail("С ботами и службами секретный чат невозможен");
+    const pub = validPub(b.pub);
+    if (!pub) return fail("Некорректный ключ шифрования");
+    const target = (await db.collection("messengerAccounts").doc(uids[0]).get()).data();
+    if (!target || target.banned || target.bot) return fail("Пользователь недоступен", 404);
+    if (target.privacy?.whoCanMessage === "nobody") return fail("Этот пользователь не принимает новые сообщения", 403);
+    const ref = db.collection("messengerChats").doc();
+    await ref.set({
+      type: "dm", secret: true, members: [me.uid, uids[0]], admins: [], createdBy: me.uid, updatedAt: now, readBy: {}, pinnedMessageIds: [],
+      noForwards: true,
+      e2e: { v: 1, status: "pending", pub: { [me.uid]: pub } },
+      lastMessage: { text: "🔒 Приглашение в секретный чат", kind: "system", from: me.uid, at: now },
+    });
+    await db.collection("messengerUserChats").doc(uids[0]).collection("chats").doc(ref.id).set({ unread: FieldValue.increment(1) }, { merge: true });
+    sendWebPush(uids[0], { title: me.account.displayName.slice(0, 120), body: "🔒 Приглашение в секретный чат", url: `/m/app?chat=${ref.id}` }, "messages").catch(() => {});
+    return NextResponse.json({ chatId: ref.id });
+  }
 
   if (b.type === "dm") {
     if (uids.length !== 1) return fail("В личном чате один собеседник");

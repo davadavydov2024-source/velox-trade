@@ -8,6 +8,7 @@ import { getDeviceId } from "@/lib/messenger/client";
 import { useToast } from "@/lib/toastContext";
 import { mApi } from "./api";
 import { useLiveAccount } from "./hooks";
+import { callCode } from "./e2e";
 import { callOf } from "@/lib/messenger/callTypes";
 import { MChat } from "./mtypes";
 import { useMusic } from "./MusicPlayer";
@@ -167,6 +168,14 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
 
   const tones = useMemo(() => new Tones(), []);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const [fpCode, setFpCode] = useState("");
+  // код защиты звонка: считается из отпечатков обеих сторон, когда соединение установлено
+  useEffect(() => {
+    if (view?.phase !== "connected") { setFpCode(""); return; }
+    const l = pcRef.current?.localDescription?.sdp;
+    const r = pcRef.current?.remoteDescription?.sdp;
+    if (l && r) callCode(l, r).then(setFpCode).catch(() => setFpCode(""));
+  }, [view?.phase]);
   const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const timers = useRef<{ ring?: any; conn?: any; beat?: any; drop?: any; clear?: any }>({});
@@ -442,6 +451,7 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
           <CallPill view={view} now={now} onOpen={() => patch({ minimized: false })} onHangup={hangup} />
         ) : (
           <CallScreen
+            code={fpCode}
             view={view}
             now={now}
             name={peer?.displayName ?? "…"}
@@ -501,7 +511,8 @@ function statusText(v: View, now: number): string {
   return v.weak ? `${t} · плохая связь` : t;
 }
 
-function CallScreen({ view, now, name, photo, onAccept, onHangup, onMute, onMinimize, onChat }: {
+function CallScreen({ view, now, name, photo, code, onAccept, onHangup, onMute, onMinimize, onChat }: {
+  code?: string;
   view: View; now: number; name: string; photo: string | null;
   onAccept: () => void; onHangup: () => void; onMute: () => void; onMinimize: () => void; onChat: () => void;
 }) {
@@ -539,6 +550,7 @@ function CallScreen({ view, now, name, photo, onAccept, onHangup, onMute, onMini
               {pulsing && <span className="mx-call-dot" />}{statusText(view, now)}
             </p>
           )}
+          {live && code && <p className="mx-call-glass inline-flex items-center gap-2 rounded-full px-3.5 h-8 text-[13px]" title="Сверьте эти символы с собеседником: если они совпадают, разговор никто не подменяет"><Lock size={12} /> Код защиты <span style={{ letterSpacing: 2 }}>{code}</span></p>}
           {live && <span className={`mx-call-wave${view.muted ? " off" : ""}`} style={{ color: view.weak ? "#ffb74d" : "#5be29a" }} aria-hidden><i /><i /><i /><i /><i /></span>}
         </div>
       </div>

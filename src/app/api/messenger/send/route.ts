@@ -4,6 +4,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { Action, canDo, cleanMediaMeta, fail, isDmBlocked, isOwnMediaUrl, isChatAdmin, loadChat, ownsMedia, postMessage, previewOf, requireMessenger } from "@/lib/messenger/server";
 import { MAX_MESSAGE_TEXT, MessageKind, MessengerStickerPack } from "@/lib/messenger/types";
 import { stickerStill } from "@/lib/messenger/stickers";
+import { parseSealed } from "@/lib/messenger/e2eShared";
 import { isPremium } from "@/lib/messenger/premium";
 import { chargePaidMessage, markFreeReply, refundPaidMessage } from "@/lib/messenger/paid";
 import { DATING_UID, datingHandle, datingPhoto } from "@/lib/messenger/dating";
@@ -36,7 +37,14 @@ export async function POST(req: NextRequest) {
   if (!canDo(chat, me.uid, NEED[kind])) return fail(chat.type === "channel" ? "В канале пишут только админы" : "Тебе запрещено отправлять это в группе", 403);
   if (await isDmBlocked(chat, me.uid)) return fail("Нельзя писать этому пользователю", 403);
 
-  const text = typeof b.text === "string" ? b.text.trim() : "";
+  // Секретный чат: сервер принимает только шифртекст ({ e2e: { v, iv, ct } }) и только после того, как собеседник принял приглашение.
+  const sealed = chat.secret ? parseSealed(b.e2e) : null;
+  if (chat.secret) {
+    if (chat.e2e?.status !== "active") return fail("Секретный чат ещё не принят собеседником", 409);
+    if (kind !== "text") return fail("В секретных чатах пока только текст", 400);
+    if (!sealed) return fail("Некорректное зашифрованное сообщение");
+  }
+  const text = chat.secret ? "" : typeof b.text === "string" ? b.text.trim() : "";
   if (text.length > MAX_MESSAGE_TEXT) return fail(`Сообщение длиннее ${MAX_MESSAGE_TEXT} символов`);
 
   const db = adminDb();
@@ -46,7 +54,7 @@ export async function POST(req: NextRequest) {
   let quizSecret: { correct: number; explanation: string } | null = null;
 
   if (kind === "text") {
-    if (!text) return fail("Пустое сообщение");
+    if (!text && !sealed) return fail("Пустое сообщение");
   } else if (kind === "poll") {
     const p = b.poll ?? {};
     const question = String(p.question ?? "").trim();
@@ -100,7 +108,7 @@ export async function POST(req: NextRequest) {
       const isVid = (u?: string) => !!u && /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
       const photo = d.kind === "image" ? (Array.isArray(d.mediaUrls) && d.mediaUrls[0] ? d.mediaUrls[0] : d.mediaUrl) : undefined;
       const thumb: string | undefined = d.kind === "sticker" ? d.sticker?.preview : photo && !isVid(photo) ? photo : undefined;
-      replyTo = { msgId: m.id, from: d.from, preview: d.kind === "sticker" ? `${d.sticker?.emoji ?? "🖼"} Стикер` : previewOf(d.kind, d.text), ...(thumb ? { thumb } : {}) };
+      replyTo = { msgId: m.id, from: d.from, preview: chat.secret ? "🔒" : d.kind === "sticker" ? `${d.sticker?.emoji ?? "🖼"} Стикер` : previewOf(d.kind, d.text), ...(thumb ? { thumb } : {}) };
     }
   }
 
@@ -109,7 +117,7 @@ export async function POST(req: NextRequest) {
   if ("error" in paid) return paid.error;
   let id: string;
   try {
-    id = await postMessage({ chat, sender: me, kind, text: postText, mediaUrl, replyTo, extra, silent: b.silent === true });
+    id = await postMessage({ chat, sender: me, kind, text: postText, mediaUrl, replyTo, extra, silent: b.silent === true, ...(sealed ? { e2e: sealed } : {}) });
   } catch (e) {
     if (paid.charged) await refundPaidMessage(me.uid, paid.charged).catch(() => {});
     throw e;

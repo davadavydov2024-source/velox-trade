@@ -16,6 +16,7 @@ export async function POST(req: NextRequest) {
   if (!text || text.length > MAX_MESSAGE_TEXT) return fail(`Текст — от 1 до ${MAX_MESSAGE_TEXT} символов`);
   if (typeof b.msgId !== "string" || !b.msgId || b.msgId.includes("/")) return fail("msgId обязателен");
 
+  if (loaded.chat.secret) return fail("В секретных чатах сообщения нельзя редактировать", 400);
   const chatRef = adminDb().collection("messengerChats").doc(loaded.chat.id);
   const ref = chatRef.collection("messages").doc(b.msgId);
   const m = (await ref.get()).data();

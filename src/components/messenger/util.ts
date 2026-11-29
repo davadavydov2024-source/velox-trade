@@ -106,7 +106,7 @@ export function isSavedMessages(chat: MChat, me: string): boolean {
 export function chatTitle(chat: MChat, me: string, accounts: Record<string, MAccount | null | undefined>): string {
   if (chat.type !== "dm") return chat.title || (chat.type === "channel" ? "Канал" : "Группа");
   if (isSavedMessages(chat, me)) return "Избранное";
-  return accounts[peerUid(chat, me)]?.displayName ?? "Пользователь";
+  return (chat.secret ? "🔒 " : "") + (accounts[peerUid(chat, me)]?.displayName ?? "Пользователь");
 }
 
 export function chatPhoto(chat: MChat, me: string, accounts: Record<string, MAccount | null | undefined>): string | null {

@@ -165,6 +165,7 @@ interface PostOpts {
   forwardedFrom?: { name: string; uid?: string };
   extra?: Record<string, unknown>; // duration, waveform, width, height, sticker, poll
   silent?: boolean; // отправить без уведомления
+  e2e?: { v: 1; iv: string; ct: string }; // секретный чат: шифртекст вместо text
 }
 
 const PUSH_CAP = 1000; // в больших каналах пушим не больше этого числа подписчиков за пост
@@ -201,17 +202,18 @@ export async function postMessage(o: PostOpts): Promise<string> {
 
   const data: Record<string, unknown> = { from: sender.uid, kind: o.kind, reactions: {}, createdAt: now };
   if (o.text) data.text = o.text;
+  if (o.e2e && chat.secret) data.e2e = o.e2e; // сервер хранит только шифртекст
   if (o.mediaUrl) data.mediaUrl = o.mediaUrl;
   if (o.replyTo) data.replyTo = o.replyTo;
   if (o.forwardedFrom) data.forwardedFrom = o.forwardedFrom;
   if (o.extra) Object.assign(data, o.extra);
   if (chat.type === "channel") data.views = 0;
   if (chat.autoDeleteSec) data.expireAt = now + chat.autoDeleteSec * 1000;
-  const preview = previewOf(o.kind, o.text);
+  const preview = chat.secret ? "🔒 Сообщение" : previewOf(o.kind, o.text); // в секретном чате превью и пуш не раскрывают содержимое
 
   // 🔥 Огонёк: считаем только для личных переписок (не «избранное» и не служебные чаты) и не для системных сообщений
   let streakPatch: StreakState | undefined;
-  if (chat.type === "dm" && o.kind !== "system" && !chat.service && new Set(chat.members).size > 1) {
+  if (chat.type === "dm" && !chat.secret && o.kind !== "system" && !chat.service && new Set(chat.members).size > 1) {
     const prevSnap = await chatRef.get();
     const prev = prevSnap.data()?.streak as StreakState | undefined;
     streakPatch = nextStreak(prev, dayKey(now), sender.uid);

@@ -21,6 +21,7 @@ import { ImageViewer, ViewerItem } from "./ImageViewer";
 import { ForwardSheet } from "./ForwardSheet";
 import { ChatInfoSheet } from "./ChatInfoSheet";
 import { useAccounts, useLiveAccount, useMessages, useNow, useTyping } from "./hooks";
+import { SecretBar, useSecretChat, useSecretMessages } from "./SecretChat";
 import { useCall } from "./CallProvider";
 import { MAccount, MChat, MMessage, MPending, MUserChat } from "./mtypes";
 import { formatTime, chatPhoto, chatTitle, dayLabel, DOUBLE_TAP_REACTION, extFromMime, isChatMuted, isOnline, isSavedMessages, isVideoUrl, lastSeenText, peerUid, plural, previewText, QUICK_REACTIONS, sameDay, shortCount } from "./util";
@@ -72,7 +73,10 @@ export function ChatView({
   const { toast } = useToast();
   const wallpaper = useMxPrefs((s) => s.wallpaper);
   const now = useNow(15_000);
-  const { messages: allMessages, loading, hasMore, loadMore } = useMessages(chat.id, 60, me);
+  const { messages: rawMessages, loading, hasMore, loadMore } = useMessages(chat.id, 60, me);
+  // 🔒 секретный чат: ключи и расшифровка — только на этом устройстве (обычные чаты проходят без изменений)
+  const secret = useSecretChat(chat, me);
+  const allMessages = useSecretMessages(chat, me, rawMessages, secret.session);
   // сервер сам помечает «удалить у меня» (hiddenFor), автоудаление (expireAt) и «очистить историю» (clearedAt)
   const clearedAt = userChat?.clearedAt ?? 0;
   const messages = useMemo(
@@ -125,7 +129,7 @@ export function ChatView({
   const perms = { ...DEFAULT_PERMISSIONS, ...(chat.permissions ?? {}) };
   const restriction = chat.restricted?.[me];
   const restrictedNow = !!restriction && restriction.until > now && restriction.sendMessages === false;
-  const blockedReason = chat.service
+  const baseBlockedReason = chat.service
     ? "Это служебный чат — отвечать в нём нельзя"
     : chat.banned?.includes(me)
     ? "Вы заблокированы в этом чате"
@@ -136,6 +140,7 @@ export function ChatView({
     : restrictedNow
     ? `Вам ограничена отправка сообщений до ${new Date(restriction!.until).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
     : undefined;
+  const blockedReason = baseBlockedReason ?? secret.blockReason;
   const canPost = !blockedReason;
   const muted = isChatMuted(userChat?.muted, userChat?.mutedUntil, now);
 
@@ -298,7 +303,8 @@ export function ChatView({
   const send = useCallback(
     async (tempId: string, payload: Record<string, unknown>) => {
       try {
-        const res = await mApi<{ id?: string }>("send", { chatId: chat.id, ...payload });
+        const body = secret.sealer ? await secret.sealer(payload) : payload; // секретный чат: на сервер уходит только шифртекст
+        const res = await mApi<{ id?: string }>("send", { chatId: chat.id, ...body });
         // Плашка остаётся на месте и сама превращается в настоящее сообщение, когда оно придёт из Firestore
         // (тот же ключ строки — без мигания и повторной анимации). Если id нет — убираем через 0.4 с.
         if (res?.id) setPending((p) => p.map((x) => (x.tempId === tempId ? { ...x, serverId: res.id } : x)));
@@ -309,7 +315,7 @@ export function ChatView({
         setPending((p) => p.map((x) => (x.tempId === tempId ? { ...x, status: "failed", retry: () => { setPending((q) => q.filter((y) => y.tempId !== tempId)); send(`r${Date.now()}`, payload); } } : x)));
       }
     },
-    [chat.id, toast]
+    [chat.id, toast, secret.sealer]
   );
 
   const addPending = (p: Omit<MPending, "tempId" | "chatId" | "createdAt" | "status">): string => {
@@ -609,7 +615,7 @@ export function ChatView({
     return [
       { label: "Ответить", icon: <CornerUpLeft size={20} />, onPress: () => startReply(m), hidden: !canPost || !!m.deletedForAll },
       { label: "Копировать", icon: <Copy size={20} />, onPress: () => copyText([m]), hidden: !m.text || !!chat.noForwards },
-      { label: "Изменить", icon: <Pencil size={20} />, onPress: () => { setReply(null); setEditing({ msgId: m.id, text: m.text ?? "" }); }, hidden: !mine || m.kind !== "text" || !!m.deletedForAll },
+      { label: "Изменить", icon: <Pencil size={20} />, onPress: () => { setReply(null); setEditing({ msgId: m.id, text: m.text ?? "" }); }, hidden: !mine || m.kind !== "text" || !!m.deletedForAll || !!chat.secret },
       { label: isPinned ? "Открепить" : "Закрепить", icon: isPinned ? <PinOff size={20} /> : <Pin size={20} />, onPress: () => togglePin(m), hidden: chat.type !== "dm" && !isAdmin },
       { label: "Переслать", icon: <Forward size={20} />, onPress: () => setForwardIds([m.id]), hidden: !!m.deletedForAll || !!chat.noForwards },
       { label: "Сохранить", icon: <Bookmark size={20} />, onPress: () => saveToFavorites([m.id]), hidden: saved || !!m.deletedForAll || !!chat.noForwards },
@@ -694,6 +700,7 @@ export function ChatView({
       </div>
 
       {/* ---- сообщения ---- */}
+      <SecretBar s={secret} title={title.replace(/^🔒 /, "")} />
       <div ref={scrollRef} onScroll={onScroll} className={`mx-scroll mx-chat-wall flex-1 min-h-0 py-2 relative ${wallpaperClass(wallpaper)} ${scrolling ? "mx-scrolling" : ""}`}>
         {hasMore && <div className="flex justify-center py-3"><Spinner size={18} /></div>}
         {loading && messages.length === 0 && (
@@ -707,7 +714,7 @@ export function ChatView({
         )}
         {!loading && rows.length === 0 && (
           chat.type === "dm" && !saved ? (
-            <EmptyChatGreeting canSend={canPost} onSend={sendSticker} />
+            <EmptyChatGreeting canSend={canPost && !chat.secret} onSend={sendSticker} />
           ) : (
             <div className="h-full flex items-center justify-center px-8 text-center mx-muted text-[14px]">
               {chat.type === "channel" ? "В канале пока нет публикаций." : "Сообщений пока нет. Напиши первым."}
@@ -812,6 +819,7 @@ export function ChatView({
       ) : (
       <Composer
         chatId={chat.id}
+        secret={!!chat.secret}
         disabledReason={blockedReason}
         reply={reply}
         editing={editing}
@@ -819,7 +827,7 @@ export function ChatView({
         onJumpReply={() => reply && jumpTo(reply.msgId)}
         onCancelEdit={() => setEditing(null)}
         onSendText={sendText}
-        onSendSticker={sendSticker}
+        onSendSticker={chat.secret ? undefined : sendSticker}
         mentionables={chat.type === "group" ? (chat.members.filter((u) => u !== me).map((u) => accountsAll[u]).filter(Boolean) as MAccount[]) : []}
         onSaveEdit={saveEdit}
         onSendMedia={sendMedia}
