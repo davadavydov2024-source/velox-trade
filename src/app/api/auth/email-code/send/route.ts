@@ -27,16 +27,11 @@ export async function POST(req: NextRequest) {
     }
     const normalized = check.email;
 
-    let existingUid: string | null = null;
     try {
-      existingUid = (await adminAuth().getUserByEmail(normalized)).uid;
+      await adminAuth().getUserByEmail(normalized);
+      return NextResponse.json({ error: "Этот email уже зарегистрирован — войди в аккаунт" }, { status: 409 });
     } catch (e: any) {
       if (e?.code && e.code !== "auth/user-not-found") throw e;
-    }
-    if (existingUid) {
-      // MiliGram: недозавершённую регистрацию (аккаунт в Auth есть, заявка messengerPending осталась) можно довести до конца.
-      const pending = body?.purpose === "messenger" ? (await adminDb().collection("messengerPending").doc(existingUid).get()).exists : false;
-      if (!pending) return NextResponse.json({ error: "Этот email уже зарегистрирован — войди в аккаунт" }, { status: 409 });
     }
 
     const db = adminDb();

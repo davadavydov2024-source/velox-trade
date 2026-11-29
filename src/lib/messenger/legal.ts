@@ -5,10 +5,10 @@
  */
 export const LEGAL = {
   product: "MiliGram",
-  operator: "[полное наименование оператора: ИП / ООО / самозанятый, ФИО]",
-  details: "[ИНН, ОГРН / ОГРНИП]",
-  address: "[адрес оператора]",
-  email: "[контактный e-mail для обращений]",
+  operator: "[///]",
+  details: "[///]",
+  address: "[///]",
+  email: "[miligram.chat@gmail.com]",
   updated: "29 ноября 2026 года",
 };
 
