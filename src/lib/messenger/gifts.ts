@@ -15,8 +15,8 @@ export interface GiftDef {
   category: GiftCategory;
   colors: [string, string]; // градиент плитки
   limited?: number; // тираж; без поля — безлимит
+  retired?: boolean; // снят с продажи (старые NFT): уже подаренные остаются и показываются, купить нельзя
   nft?: boolean; // уникальный NFT-подарок: при покупке выпадают номер, модель, фон и узор (limited = тираж)
-  retired?: boolean; // снят с продажи: скрыт в магазине
 }
 
 export const GIFT_MIN_PRICE = 5;
@@ -40,7 +40,7 @@ export const GIFT_CATEGORIES: { id: "all" | GiftCategory; label: string }[] = [
   { id: "nft", label: "✨ NFT" },
 ];
 
-export const GIFTS: GiftDef[] = [
+const CATALOG: GiftDef[] = [
   // — обычные, 5 🪙
   { id: "bear", emoji: "🧸", title: "Мишка", price: 5, category: "bears", colors: ["#3a2a1c", "#1d1610"] },
   { id: "heart", emoji: "💝", title: "Сердце с бантом", price: 5, category: "hearts", colors: ["#4a1c3a", "#1f0e1a"] },
@@ -60,6 +60,22 @@ export const GIFTS: GiftDef[] = [
   // — драгоценности и редкие, до 50 🪙
   { id: "diamond", emoji: "💎", title: "Алмаз", price: 50, category: "gems", colors: ["#123a4a", "#0a1a21"] },
   { id: "ring", emoji: "💍", title: "Кольцо", price: 50, category: "gems", colors: ["#2d2a4a", "#14122a"] },
+  // — коллекции NFT: у каждой 60 моделей (lib/messenger/collections.ts)
+  { id: "nft-button", emoji: "🔘", title: "Кнопка", price: 40, category: "nft", nft: true, colors: ["#3a2f6b", "#150f33"], limited: 5000 },
+  { id: "nft-hero", emoji: "🧸", title: "Персонаж", price: 45, category: "nft", nft: true, colors: ["#1b4a7a", "#0b1f33"], limited: 5000 },
+  { id: "nft-torch", emoji: "🔥", title: "Факел", price: 50, category: "nft", nft: true, colors: ["#2a5a2a", "#0e220e"], limited: 3000 },
+  { id: "nft-cigar", emoji: "💨", title: "Сигара", price: 35, category: "nft", nft: true, colors: ["#5a3a1f", "#24150a"], limited: 3000 },
+  { id: "nft-poop", emoji: "💩", title: "Какашка", price: 40, category: "nft", nft: true, colors: ["#5a3a2a", "#1f130d"], limited: 5000 },
+  { id: "nft-tama", emoji: "🐣", title: "Tama Gadget", price: 50, category: "nft", nft: true, colors: ["#3a2a6b", "#120d33"], limited: 3000 },
+  { id: "nft-egg", emoji: "🥚", title: "Egg Easter", price: 45, category: "nft", nft: true, colors: ["#5a2a6b", "#1d0d33"], limited: 3000 },
+  { id: "nft-slime", emoji: "🟢", title: "Слизни", price: 30, category: "nft", nft: true, colors: ["#0f4a44", "#06201d"], limited: 10000 },
+  { id: "nft-ghost", emoji: "👻", title: "Привидения", price: 35, category: "nft", nft: true, colors: ["#3a3f6b", "#12142f"], limited: 8000 },
+  { id: "nft-shroom", emoji: "🍄", title: "Грибы", price: 30, category: "nft", nft: true, colors: ["#6b1f1f", "#2a0a0a"], limited: 8000 },
+  // — новая коллекция NFT: рисованные персонажи с анимацией (public/nft/<папка>/*.webp)
+  { id: "nft-blackcat", emoji: "🐈‍⬛", title: "Чёрный кот", price: 40, category: "nft", nft: true, colors: ["#3a2f6b", "#150f33"], limited: 1000 },
+  { id: "nft-ringbox", emoji: "💍", title: "Кольцо в коробочке", price: 50, category: "nft", nft: true, colors: ["#0f4a4f", "#071f22"], limited: 500 },
+  { id: "nft-jelly", emoji: "🍮", title: "Желейный зайка", price: 35, category: "nft", nft: true, colors: ["#5a2a7a", "#22103a"], limited: 2000 },
+  { id: "nft-plush", emoji: "🐸", title: "Плюшевая лягушка", price: 45, category: "nft", nft: true, colors: ["#5a2a4a", "#231019"], limited: 800 },
   { id: "rocket", emoji: "🚀", title: "Ракета", price: 25, category: "nft", nft: true, colors: ["#1b2c4a", "#0d1424"], limited: 5000 },
   { id: "crown", emoji: "👑", title: "Корона", price: 50, category: "nft", nft: true, colors: ["#4a3a10", "#211a08"], limited: 1000 },
   { id: "dragon", emoji: "🐉", title: "Дракон Velox", price: 50, category: "nft", nft: true, colors: ["#16401f", "#0a1d0e"], limited: 500 },
@@ -117,6 +133,10 @@ export const GIFTS: GiftDef[] = [
   { id: "hw-candy", emoji: "🍬", title: "Конфета или жизнь", price: 25, category: "halloween", nft: true, colors: ["#4a2210", "#1c0c04"], limited: 2000 },
 ];
 
+/** Весь каталог в продаже: коллекции (у них несколько моделей, при покупке выпадает случайная) и отдельные NFT.
+ *  Чтобы снять подарок с продажи, поставь ему `retired: true`: уже подаренные у владельцев остаются и показываются, купить его нельзя. */
+export const GIFTS: GiftDef[] = CATALOG;
+
 export const GIFT_UPGRADE_MIN = 15;
 /** Цена улучшения обычного подарка до коллекционного NFT: втрое дороже подарка, но не меньше GIFT_UPGRADE_MIN. */
 export const giftUpgradePrice = (g: Pick<GiftDef, "price">): number => Math.max(GIFT_UPGRADE_MIN, g.price * 3);
@@ -141,7 +161,6 @@ export interface MessengerGift {
   at: number;
   nft?: GiftNft; // зарезервировано под NFT-подарки
   byAdmin?: boolean; // выдан администрацией бесплатно (на 🪙 не обменивается)
-  code?: string; // код операции отправки (MG-XXXX-XXXX) — по нему админ находит перевод
 }
 
 /** Задел под NFT: уникальный экземпляр подарка (как в Telegram — номер, модель, фон, узор). Пока не выдаётся. */

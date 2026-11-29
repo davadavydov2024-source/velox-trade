@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Minus, Music2, Plus, Search } from "lucide-react";
 import { useToast } from "@/lib/toastContext";
 import { FRAMES, FRAME_COLORS, type EquippedFrame } from "@/lib/messenger/frames";
+import { Fragment } from "react";
+import { COLLECTIONS } from "@/lib/messenger/collections";
 import { GIFTS, type GiftDef } from "@/lib/messenger/gifts";
 import { NftFigure, hasNftFigure } from "./NftFigures";
 import type { MAccount } from "./mtypes";
@@ -67,7 +69,7 @@ export function ShopSheet({ open, onClose, me, account }: { open: boolean; onClo
     if (giftCat === "rare" && g.category !== "rare") return false;
     const q = giftQ.trim().toLowerCase();
     return !q || g.title.toLowerCase().includes(q);
-  });
+  }).sort((a, b) => Number(!!COLLECTIONS[b.id]) - Number(!!COLLECTIONS[a.id])); // коллекции — сверху
 
   const colorOf = (id: string, def: string) => colors[id] ?? (equipped?.id === id ? equipped.color : def);
   const run = async (key: string, body: Record<string, unknown>, ok: string, path = "frames") => {
@@ -151,14 +153,19 @@ export function ShopSheet({ open, onClose, me, account }: { open: boolean; onClo
                 ))}
               </div>
               <div className="grid grid-cols-3 gap-2.5">
-                {gifts.map((g) => (
-                  <button key={g.id} onClick={() => { setPicked(g); setQty(1); }} className="relative flex flex-col items-center justify-center pt-3.5 pb-2.5 active:scale-[0.97] transition-transform" style={{ ...tileStyle, borderRadius: 22, border: g.limited && g.limited <= 800 ? "1.5px solid #f59e0b" : tileStyle.border }}>
+                {gifts.map((g, gi) => (
+                  <Fragment key={g.id}>
+                  {giftCat === "nft" && (gi === 0 || !!COLLECTIONS[g.id] !== !!COLLECTIONS[gifts[gi - 1].id]) && (
+                    <p className="col-span-3 mx-muted text-[12px] font-semibold uppercase tracking-wide pt-1 px-1">{COLLECTIONS[g.id] ? "Коллекции · модель выпадает случайно" : "Отдельные NFT"}</p>
+                  )}
+                  <button onClick={() => { setPicked(g); setQty(1); }} className="relative flex flex-col items-center justify-center pt-3.5 pb-2.5 active:scale-[0.97] transition-transform" style={{ ...tileStyle, borderRadius: 22, border: g.limited && g.limited <= 800 ? "1.5px solid #f59e0b" : tileStyle.border }}>
                     {g.limited ? <span className="absolute top-1.5 left-0 right-0 text-center text-[10px] font-extrabold" style={{ color: g.limited <= 800 ? "#f59e0b" : "#8b8b96" }}>Тираж {g.limited.toLocaleString("ru-RU")}</span> : null}
                     <div className="flex items-center justify-center" style={{ width: 62, height: 62, marginTop: g.limited ? 9 : 0 }}>
                       {g.nft && hasNftFigure(g.id) ? <svg viewBox="0 0 200 200" width={62} height={62} style={{ filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.45))" }}><NftFigure id={g.id} /></svg> : <span style={{ fontSize: 44, lineHeight: 1, filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.4))" }}>{g.emoji}</span>}
                     </div>
                     <span className="mt-1.5"><PricePill>🪙 {g.price}</PricePill></span>
                   </button>
+                  </Fragment>
                 ))}
               </div>
               {gifts.length === 0 && <p className="mx-muted text-center py-8 text-[14.5px]">Ничего не найдено</p>}

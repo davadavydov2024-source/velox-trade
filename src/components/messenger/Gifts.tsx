@@ -1,10 +1,11 @@
 "use client";
 
 import { startTopup } from "./Wallet";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { ChevronRight, EyeOff, Eye, Gift, Lock, Pin, PinOff, Repeat, Search, Send, Sparkles, Tag, X } from "lucide-react";
 import { useToast } from "@/lib/toastContext";
 import { canUpgradeGift, giftUpgradePrice, GIFTS, GIFT_CATEGORIES, GIFT_CONVERT_RATE, GIFT_MESSAGE_MAX, GIFT_PIN_MAX, GIFT_SALE_FEE, giftById, type GiftCategory, type GiftDef, type GiftNft, type GiftView } from "@/lib/messenger/gifts";
+import { COLLECTIONS } from "@/lib/messenger/collections";
 import { NftFigure, hasNftFigure } from "./NftFigures";
 import { NftDetails, NftHero } from "./NftHero";
 import { GiftTile } from "./GiftTile";
@@ -181,7 +182,7 @@ export function GiftShopSheet({ open, onClose, toUid, toName, onSent, me }: { op
     mApi<{ wallet: number; stock: Record<string, number> }>("gifts").then((d) => { setWallet(d.wallet); setStock(d.stock ?? {}); }).catch(() => {});
   }, [open, toUid, toName]);
 
-  const list = useMemo(() => GIFTS.filter((g) => !g.retired && (cat === "all" || g.category === cat) && !(g.limited && (stock[g.id] ?? 0) >= g.limited)), [cat, stock]);
+  const list = useMemo(() => GIFTS.filter((g) => !g.retired && (cat === "all" || g.category === cat) && !(g.limited && (stock[g.id] ?? 0) >= g.limited)).sort((a, b) => Number(!!COLLECTIONS[b.id]) - Number(!!COLLECTIONS[a.id])), [cat, stock]);
 
   const send = async () => {
     if (!picked || !target || busy) return;
@@ -245,14 +246,19 @@ export function GiftShopSheet({ open, onClose, toUid, toName, onSent, me }: { op
             {list.map((g, idx) => {
               const left = g.limited ? g.limited - (stock[g.id] ?? 0) : null;
               const ribbon = g.nft ? "NFT" : g.limited ? "лимит" : null;
+              const header = cat === "nft" && (idx === 0 || !!COLLECTIONS[g.id] !== !!COLLECTIONS[list[idx - 1].id])
+                ? <p className="col-span-3 mx-muted text-[12px] font-semibold uppercase tracking-wide pt-1 px-1">{COLLECTIONS[g.id] ? "Коллекции · модель выпадает случайно" : "Отдельные NFT"}</p> : null;
               return (
-                <button key={g.id} onClick={() => setPicked(g)} className="mx-gift-tile relative flex flex-col items-center rounded-[22px] pt-3 pb-3 px-1.5 overflow-hidden" style={{ animationDelay: `${Math.min(idx, 12) * 40}ms` }}>
+                <Fragment key={g.id}>
+                {header}
+                <button onClick={() => setPicked(g)} className="mx-gift-tile relative flex flex-col items-center rounded-[22px] pt-3 pb-3 px-1.5 overflow-hidden" style={{ animationDelay: `${Math.min(idx, 12) * 40}ms` }}>
                   {ribbon && <span className="mx-ribbon" aria-hidden><span>{ribbon}</span></span>}
                   <GiftArt gift={g} size={92} flat delay={idx % 7} />
                   <span className="mx-gift-price mt-2">{money(g.price)}</span>
                   <span className="text-[12.5px] mt-1.5 truncate max-w-full opacity-80">{g.title}</span>
                   {left !== null && <span className="mx-muted text-[11px]">осталось {left}</span>}
                 </button>
+                </Fragment>
               );
             })}
           </div>
