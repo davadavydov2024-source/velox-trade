@@ -21,7 +21,6 @@ import { ImageViewer, ViewerItem } from "./ImageViewer";
 import { ForwardSheet } from "./ForwardSheet";
 import { ChatInfoSheet } from "./ChatInfoSheet";
 import { useAccounts, useLiveAccount, useMessages, useNow, useTyping } from "./hooks";
-import { SecretBar, useSecretChat, useSecretMessages } from "./SecretChat";
 import { useCall } from "./CallProvider";
 import { MAccount, MChat, MMessage, MPending, MUserChat } from "./mtypes";
 import { formatTime, chatPhoto, chatTitle, dayLabel, DOUBLE_TAP_REACTION, extFromMime, isChatMuted, isOnline, isSavedMessages, isVideoUrl, lastSeenText, peerUid, plural, previewText, QUICK_REACTIONS, sameDay, shortCount } from "./util";
@@ -73,10 +72,7 @@ export function ChatView({
   const { toast } = useToast();
   const wallpaper = useMxPrefs((s) => s.wallpaper);
   const now = useNow(15_000);
-  const { messages: rawMessages, loading, hasMore, loadMore } = useMessages(chat.id, 60, me);
-  // 🔒 секретный чат: ключи и расшифровка — только на этом устройстве (обычные чаты проходят без изменений)
-  const secret = useSecretChat(chat, me);
-  const allMessages = useSecretMessages(chat, me, rawMessages, secret.session);
+  const { messages: allMessages, loading, hasMore, loadMore } = useMessages(chat.id, 60, me);
   // сервер сам помечает «удалить у меня» (hiddenFor), автоудаление (expireAt) и «очистить историю» (clearedAt)
   const clearedAt = userChat?.clearedAt ?? 0;
   const messages = useMemo(
@@ -124,12 +120,17 @@ export function ChatView({
   const photo = chatPhoto(chat, me, accountsAll);
   const saved = isSavedMessages(chat, me);
   const call = useCall();
-  const canCall = chat.type === "dm" && !saved && !chat.service && !!peer && !peer.bot && peer.uid !== "velox_dating" && call.available;
+  const isBotPeer = chat.type === "dm" && !!peer && (!!peer.bot || peer.uid === "velox_dating" || peer.uid === "miligram_ai");
+  const botCmds: { cmd: string; desc: string }[] = !isBotPeer || !peer ? []
+    : peer.uid === "miligram_ai" ? [{ cmd: "/start", desc: "Что умеет бот" }, { cmd: "/limit", desc: "Остаток запросов" }, { cmd: "/new", desc: "Новый диалог" }]
+    : peer.uid === "velox_dating" ? [{ cmd: "/start", desc: "Главное меню" }]
+    : (peer.botCommands ?? []).map((c) => ({ cmd: c.startsWith("/") ? c : `/${c}`, desc: "" }));
+  const canCall = chat.type === "dm" && !saved && !chat.service && !!peer && !peer.bot && peer.uid !== "velox_dating" && peer.uid !== "miligram_ai" && call.available;
   const isAdmin = chat.admins?.includes(me) || chat.createdBy === me;
   const perms = { ...DEFAULT_PERMISSIONS, ...(chat.permissions ?? {}) };
   const restriction = chat.restricted?.[me];
   const restrictedNow = !!restriction && restriction.until > now && restriction.sendMessages === false;
-  const baseBlockedReason = chat.service
+  const blockedReason = chat.service
     ? "Это служебный чат — отвечать в нём нельзя"
     : chat.banned?.includes(me)
     ? "Вы заблокированы в этом чате"
@@ -140,7 +141,6 @@ export function ChatView({
     : restrictedNow
     ? `Вам ограничена отправка сообщений до ${new Date(restriction!.until).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
     : undefined;
-  const blockedReason = baseBlockedReason ?? secret.blockReason;
   const canPost = !blockedReason;
   const muted = isChatMuted(userChat?.muted, userChat?.mutedUntil, now);
 
@@ -303,8 +303,7 @@ export function ChatView({
   const send = useCallback(
     async (tempId: string, payload: Record<string, unknown>) => {
       try {
-        const body = secret.sealer ? await secret.sealer(payload) : payload; // секретный чат: на сервер уходит только шифртекст
-        const res = await mApi<{ id?: string }>("send", { chatId: chat.id, ...body });
+        const res = await mApi<{ id?: string }>("send", { chatId: chat.id, ...payload });
         // Плашка остаётся на месте и сама превращается в настоящее сообщение, когда оно придёт из Firestore
         // (тот же ключ строки — без мигания и повторной анимации). Если id нет — убираем через 0.4 с.
         if (res?.id) setPending((p) => p.map((x) => (x.tempId === tempId ? { ...x, serverId: res.id } : x)));
@@ -315,7 +314,7 @@ export function ChatView({
         setPending((p) => p.map((x) => (x.tempId === tempId ? { ...x, status: "failed", retry: () => { setPending((q) => q.filter((y) => y.tempId !== tempId)); send(`r${Date.now()}`, payload); } } : x)));
       }
     },
-    [chat.id, toast, secret.sealer]
+    [chat.id, toast]
   );
 
   const addPending = (p: Omit<MPending, "tempId" | "chatId" | "createdAt" | "status">): string => {
@@ -615,7 +614,7 @@ export function ChatView({
     return [
       { label: "Ответить", icon: <CornerUpLeft size={20} />, onPress: () => startReply(m), hidden: !canPost || !!m.deletedForAll },
       { label: "Копировать", icon: <Copy size={20} />, onPress: () => copyText([m]), hidden: !m.text || !!chat.noForwards },
-      { label: "Изменить", icon: <Pencil size={20} />, onPress: () => { setReply(null); setEditing({ msgId: m.id, text: m.text ?? "" }); }, hidden: !mine || m.kind !== "text" || !!m.deletedForAll || !!chat.secret },
+      { label: "Изменить", icon: <Pencil size={20} />, onPress: () => { setReply(null); setEditing({ msgId: m.id, text: m.text ?? "" }); }, hidden: !mine || m.kind !== "text" || !!m.deletedForAll },
       { label: isPinned ? "Открепить" : "Закрепить", icon: isPinned ? <PinOff size={20} /> : <Pin size={20} />, onPress: () => togglePin(m), hidden: chat.type !== "dm" && !isAdmin },
       { label: "Переслать", icon: <Forward size={20} />, onPress: () => setForwardIds([m.id]), hidden: !!m.deletedForAll || !!chat.noForwards },
       { label: "Сохранить", icon: <Bookmark size={20} />, onPress: () => saveToFavorites([m.id]), hidden: saved || !!m.deletedForAll || !!chat.noForwards },
@@ -700,7 +699,6 @@ export function ChatView({
       </div>
 
       {/* ---- сообщения ---- */}
-      <SecretBar s={secret} title={title.replace(/^🔒 /, "")} />
       <div ref={scrollRef} onScroll={onScroll} className={`mx-scroll mx-chat-wall flex-1 min-h-0 py-2 relative ${wallpaperClass(wallpaper)} ${scrolling ? "mx-scrolling" : ""}`}>
         {hasMore && <div className="flex justify-center py-3"><Spinner size={18} /></div>}
         {loading && messages.length === 0 && (
@@ -714,7 +712,7 @@ export function ChatView({
         )}
         {!loading && rows.length === 0 && (
           chat.type === "dm" && !saved ? (
-            <EmptyChatGreeting canSend={canPost && !chat.secret} onSend={sendSticker} />
+            <EmptyChatGreeting canSend={canPost} onSend={sendSticker} />
           ) : (
             <div className="h-full flex items-center justify-center px-8 text-center mx-muted text-[14px]">
               {chat.type === "channel" ? "В канале пока нет публикаций." : "Сообщений пока нет. Напиши первым."}
@@ -799,18 +797,22 @@ export function ChatView({
       )}
       {(() => {
         const last = messages[messages.length - 1];
-        const kb = last && (last.from === "velox_dating" || last.from.startsWith("bot_")) ? last.kb : undefined;
+        const kb = last && (last.from === "velox_dating" || last.from === "miligram_ai" || last.from.startsWith("bot_")) ? last.kb : undefined;
         if (!kb?.length) return null;
         return (
-          <div className="shrink-0 flex flex-wrap gap-2 px-3 pt-2 pb-1 justify-center" style={{ background: "var(--mx-bg)" }}>
+          <div className="mx-kbgrid shrink-0" style={{ background: "var(--mx-bg)" }}>
             {kb.map((label) => (
-              <button key={label} onClick={() => sendText(label)} className="mx-chip" style={{ height: 40, padding: "0 16px", background: "var(--mx-surface)", border: "1px solid var(--mx-line)", borderRadius: 999, color: "var(--mx-text)", fontSize: 15 }}>{label}</button>
+              <button key={label} onClick={() => sendText(label)} className="mx-kbbtn">{label}</button>
             ))}
           </div>
         );
       })()}
 
-      {chat.type === "channel" && !isAdmin && !chat.service && !chat.banned?.includes(me) ? (
+      {isBotPeer && !messages.some((m) => m.from === me) ? (
+        <div className="mx-safe-bottom shrink-0 px-3 pt-2 pb-3" style={{ background: "var(--mx-bg)" }}>
+          <button onClick={() => sendText("/start")} className="mx-start-btn">СТАРТ</button>
+        </div>
+      ) : chat.type === "channel" && !isAdmin && !chat.service && !chat.banned?.includes(me) ? (
         <div className="mx-safe-bottom shrink-0" style={{ background: "var(--mx-bg)", borderTop: "1px solid var(--mx-line)" }}>
           <button onClick={() => (muted ? chatSetting({ muted: false, mutedUntil: 0 }) : setMuteMenu(true))} className="w-full h-12 text-[16px] font-medium flex items-center justify-center gap-2" style={{ color: "var(--mx-accent)" }}>
             {muted ? <Bell size={19} /> : <BellOff size={19} />}{muted ? "Включить звук" : "Отключить звук"}
@@ -819,7 +821,6 @@ export function ChatView({
       ) : (
       <Composer
         chatId={chat.id}
-        secret={!!chat.secret}
         disabledReason={blockedReason}
         reply={reply}
         editing={editing}
@@ -827,7 +828,8 @@ export function ChatView({
         onJumpReply={() => reply && jumpTo(reply.msgId)}
         onCancelEdit={() => setEditing(null)}
         onSendText={sendText}
-        onSendSticker={chat.secret ? undefined : sendSticker}
+        commands={botCmds}
+        onSendSticker={sendSticker}
         mentionables={chat.type === "group" ? (chat.members.filter((u) => u !== me).map((u) => accountsAll[u]).filter(Boolean) as MAccount[]) : []}
         onSaveEdit={saveEdit}
         onSendMedia={sendMedia}
@@ -877,7 +879,7 @@ export function ChatView({
           onDone={() => setHeaderMenu(false)}
           items={[
             { label: "Информация", icon: <Info size={20} />, onPress: () => setInfo(true) },
-            { label: "Подарить подарок", icon: <Gift size={20} />, hidden: chat.type !== "dm" || saved || peer?.uid === "velox_dating", onPress: () => setGiftOpen(true) },
+            { label: "Подарить подарок", icon: <Gift size={20} />, hidden: chat.type !== "dm" || saved || peer?.uid === "velox_dating" || peer?.uid === "miligram_ai", onPress: () => setGiftOpen(true) },
             { label: "Запустить розыгрыш", icon: <Gift size={20} />, hidden: chat.type === "dm" || !isAdmin || !!chat.service, onPress: () => setGwOpen(true) },
             { label: "Поиск по сообщениям", icon: <Search size={20} />, onPress: () => { setSearchQ(""); setSearchOpen(true); } },
             { label: userChat?.pinned ? "Открепить чат" : "Закрепить чат", icon: userChat?.pinned ? <PinOff size={20} /> : <Pin size={20} />, onPress: () => chatSetting({ pinned: !userChat?.pinned }) },

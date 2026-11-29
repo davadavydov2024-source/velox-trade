@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BellOff, Camera, Check, ChevronLeft, ChevronUp, File as FileIcon, ImageIcon, Lock, Mic, Paperclip, Send, Smile, Video, X, Keyboard, Trash2, Zap } from "lucide-react";
+import { BellOff, Camera, Check, ChevronLeft, ChevronUp, File as FileIcon, ImageIcon, Lock, Mic, Paperclip, Send, Smile, Video, X, Keyboard, LayoutGrid, Trash2, Zap } from "lucide-react";
 import { useToast } from "@/lib/toastContext";
 import { EmojiPanel } from "./EmojiPanel";
 import { StickerSuggest } from "./StickersUI";
@@ -41,7 +41,7 @@ export function Composer({
   onSendVideoNote,
   onSendSticker,
   onTyping,
-  secret = false,
+  commands = [],
 }: {
   chatId: string;
   disabledReason?: string;
@@ -61,14 +61,15 @@ export function Composer({
   onSendVideoNote: (v: RecordedVideo) => void;
   onSendSticker?: (pack: string, index: number) => void;
   onTyping: () => void;
-  /** секретный чат: только текст — без вложений, голосовых и стикеров */
-  secret?: boolean;
+  /** команды бота для кнопки «Меню» (только в чате с ботом) */
+  commands?: { cmd: string; desc: string }[];
 }) {
   const { toast } = useToast();
   const enterToSend = useMxPrefs((s) => s.enterToSend);
   const [text, setText] = useState("");
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [mode, setMode] = useState<"voice" | "video">("voice");
   const [videoOpen, setVideoOpen] = useState(false);
   const [videoAuto, setVideoAuto] = useState(false);
@@ -388,12 +389,15 @@ export function Composer({
           </div>
         ) : (
           <>
-            {!secret && (
-              <button onClick={() => setAttachOpen(true)} className="w-11 h-11 rounded-full flex items-center justify-center mx-muted shrink-0" aria-label="Прикрепить">
-                <Paperclip size={23} />
+            {commands.length > 0 && !editing && (
+              <button onClick={() => setCmdOpen((v) => !v)} className="mx-menu-pill shrink-0" aria-label="Меню бота">
+                {cmdOpen ? <X size={19} /> : <LayoutGrid size={19} />}<span>Меню</span>
               </button>
             )}
-            <div className="mx-composer-field flex-1 flex items-end rounded-[22px] pl-4 pr-1" style={{ background: "var(--mx-surface)", border: "1px solid var(--mx-line)" }}>
+            <div className="mx-composer-field mx-pillfield flex-1 flex items-end pl-1 pr-1" style={{ background: "var(--mx-surface)", border: "1px solid var(--mx-line)" }}>
+              <button onClick={() => setEmojiOpen((v) => !v)} className="w-11 h-[50px] flex items-center justify-center mx-muted shrink-0" aria-label="Эмодзи">
+                {emojiOpen ? <Keyboard size={23} /> : <Smile size={23} />}
+              </button>
               <textarea
                 ref={taRef}
                 value={text}
@@ -408,12 +412,12 @@ export function Composer({
                 onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
-                onFocus={() => setEmojiOpen(false)}
+                onFocus={() => { setEmojiOpen(false); setCmdOpen(false); }}
                 enterKeyHint="enter"
               />
-              {!editing && <button onClick={() => setQuickOpen(true)} className="w-9 h-10 flex items-center justify-center mx-muted shrink-0" aria-label="Быстрые ответы"><Zap size={20} /></button>}
-              <button onClick={() => setEmojiOpen((v) => !v)} className="w-10 h-10 flex items-center justify-center mx-muted shrink-0" aria-label="Эмодзи">
-                {emojiOpen ? <Keyboard size={22} /> : <Smile size={22} />}
+              {!editing && <button onClick={() => setQuickOpen(true)} className="w-9 h-[50px] flex items-center justify-center mx-muted shrink-0" aria-label="Быстрые ответы"><Zap size={20} /></button>}
+              <button onClick={() => setAttachOpen(true)} className="w-11 h-[50px] flex items-center justify-center mx-muted shrink-0" aria-label="Прикрепить">
+                <Paperclip size={22} />
               </button>
             </div>
           </>
@@ -426,13 +430,13 @@ export function Composer({
             onTouchStart={() => { if (!editing) holdSend.current = setTimeout(() => { navigator.vibrate?.(8); setSilentOpen(true); holdSend.current = null; }, 450); }}
             onTouchEnd={(e) => { if (!holdSend.current) e.preventDefault(); clearTimeout(holdSend.current); }}
             onTouchMove={() => clearTimeout(holdSend.current)}
-            className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 mx-send-pop select-none active:scale-90 transition-transform"
-            style={{ background: "var(--mx-accent)", color: "var(--mx-accent-text)", WebkitTouchCallout: "none" }}
+            className="mx-roundbtn rounded-full flex items-center justify-center shrink-0 mx-send-pop select-none active:scale-90 transition-transform"
+            style={{ background: "var(--mx-sendbg, var(--mx-accent))", color: "var(--mx-sendfg, var(--mx-accent-text))", WebkitTouchCallout: "none" }}
             aria-label="Отправить"
           >
             {editing ? <Check size={22} /> : <Send size={20} className="ml-0.5" />}
           </button>
-        ) : !MX_FEATURES.upload || secret ? (
+        ) : !MX_FEATURES.upload ? (
           <button disabled className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 opacity-40" style={{ background: "var(--mx-surface)", color: "var(--mx-muted)" }} aria-label="Отправить">
             <Send size={20} className="ml-0.5" />
           </button>
@@ -441,7 +445,7 @@ export function Composer({
             <Send size={20} className="ml-0.5" />
           </button>
         ) : (
-          <div className="relative w-11 h-11 shrink-0">
+          <div className="relative mx-roundbtn shrink-0">
             {recordingUi && !locked && <span className="mx-rec-halo" style={{ transform: `scale(${1.8 + voice.level * 1.4})` }} />}
             {recordingUi && !locked && (
               <div className="mx-rec-lock" style={{ height: 108 - Math.min(1, Math.abs(dragY) / 70) * 34, color: Math.abs(dragY) > 40 ? "var(--mx-accent)" : undefined }}>
@@ -455,10 +459,10 @@ export function Composer({
               onPointerUp={onMicUp}
               onPointerCancel={onMicCancel}
               onContextMenu={(e) => e.preventDefault()}
-              className="relative w-11 h-11 rounded-full flex items-center justify-center touch-none select-none"
+              className="relative mx-roundbtn rounded-full flex items-center justify-center touch-none select-none"
               style={{
-                background: recordingUi ? "var(--mx-accent)" : "transparent",
-                color: recordingUi ? "var(--mx-accent-text)" : "var(--mx-muted)",
+                background: recordingUi ? "var(--mx-accent)" : "var(--mx-sendbg, transparent)",
+                color: recordingUi ? "var(--mx-accent-text)" : "var(--mx-sendfg, var(--mx-muted))",
                 transform: recordingUi ? `translate(${dragX / 2.5}px, ${dragY / 2.5}px) scale(1.22)` : undefined,
                 transition: recordingUi ? "transform 0.08s linear" : "transform 0.2s var(--mx-ease, ease)",
                 WebkitTouchCallout: "none",
@@ -473,6 +477,17 @@ export function Composer({
       </div>
 
       <style>{REC_CSS}</style>
+
+      {cmdOpen && commands.length > 0 && (
+        <div className="mx-cmdmenu mx-pop absolute left-2.5 right-2.5 bottom-[calc(100%-2px)]" style={{ zIndex: 30 }}>
+          {commands.map((c) => (
+            <button key={c.cmd} onClick={() => { setCmdOpen(false); onSendText(c.cmd); }} className="mx-cmdrow">
+              <b>{c.cmd}</b>{c.desc && <span>{c.desc}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
 
       {mentionList.length > 0 && (
         <div className="mx-glass mx-pop absolute left-2 right-2 bottom-[calc(100%-4px)] rounded-2xl overflow-hidden" style={{ zIndex: 30 }}>

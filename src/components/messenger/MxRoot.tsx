@@ -9,6 +9,7 @@ import "./messenger.css";
 import "./workspace.css";
 import "./chat-polish.css";
 import "./design-m3.css";
+import "./chat-notify.css";
 import { applyIcon, getSavedIcon, listenInstall } from "./appIconPref";
 
 /** Единственный «правильный» адрес мессенджера. APK/PWA, собранные на другой домен, перебрасываются сюда. */
