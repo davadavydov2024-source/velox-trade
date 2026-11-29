@@ -7,21 +7,20 @@ import { CookieSettingsButton } from "@/components/CookieConsent";
 import "@/components/messenger/auth-slasher.css";
 import "@/components/messenger/auth-notify.css";
 
-type Params = { doc: string };
-type Props = { params: Params | Promise<Params> };
+type Props = { params: Promise<{ doc: string }> };
 
 export function generateStaticParams() {
   return LEGAL_DOCS.map((d) => ({ doc: d.slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { doc } = await Promise.resolve(params);
+  const { doc } = await params;
   const d = getLegalDoc(doc);
   return { title: d ? `${d.title} — ${LEGAL.product}` : LEGAL.product, robots: { index: true, follow: true } };
 }
 
 export default async function LegalPage({ params }: Props) {
-  const { doc } = await Promise.resolve(params);
+  const { doc } = await params;
   const d = getLegalDoc(doc);
   if (!d) notFound();
 
