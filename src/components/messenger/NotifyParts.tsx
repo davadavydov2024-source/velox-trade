@@ -15,7 +15,7 @@ export function NxTop({ step, total, onBack }: { step: number; total: number; on
     <div className="nx-top">
       <button type="button" className="nx-back" onClick={onBack} aria-label="Назад"><ArrowLeft size={18} /></button>
       <div className="nx-prog" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={step}>
-        {Array.from({ length: total }).map((_, i) => <span key={i} className={`nx-seg ${i < step ? "on" : ""}`} />)}
+        <i style={{ width: `${(step / total) * 100}%` }} />
       </div>
       <span className="nx-count">{step}/{total}</span>
     </div>
@@ -59,7 +59,10 @@ export function IntroCarousel({ onCreate, onLogin }: { onCreate: () => void; onL
   return (
     <div className="nx-col">
       <div className="nx-step">
-        <p className="nx-brand">MiliGram</p>
+        <p className="nx-brand">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/miligram/icon-512.png" alt="" />MiliGram
+        </p>
         <div
           className="nx-slides"
           onTouchStart={(e) => { startX.current = e.touches[0].clientX; }}
