@@ -9,7 +9,7 @@ import { mApi } from "@/lib/messenger/client";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import "./auth-slasher.css";
 import "./auth-notify.css";
-import { IntroCarousel, LegalLinks, NxField, NxTop, OtpCells, StrengthBar, fmtTime } from "./NotifyParts";
+import { IntroScreen, LegalLinks, NxField, NxStage, NxTop, OtpCells, StrengthBar, fmtTime } from "./NotifyParts";
 
 const authError = (code?: string) =>
   code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found" ? "Неверная почта или пароль"
@@ -428,7 +428,7 @@ export function AuthScreens() {
   if (view === "intro") {
     return (
       <div className="sl-auth nx-auth">
-        <IntroCarousel onCreate={openWizard} onLogin={() => { setView("login"); setError(""); }} />
+        <IntroScreen onCreate={openWizard} onLogin={() => { setView("login"); setError(""); }} />
       </div>
     );
   }
@@ -437,11 +437,12 @@ export function AuthScreens() {
   if (view === "login") {
     return (
       <div className="sl-auth nx-auth">
+        <div className="nx-split">
         <form className="nx-col" noValidate onSubmit={login}>
           <div className="nx-step" key="login">
             <div className="nx-top"><button type="button" className="nx-back" onClick={() => setView("intro")} aria-label="Назад"><ArrowLeft size={18} /></button></div>
-            <h1 className="nx-h1">С возвращением</h1>
-            <p className="nx-p">Войди в свой аккаунт MiliGram.</p>
+            <h1 className="nx-h1">Вход в MiliGram</h1>
+            <p className="nx-p">Продолжи переписку с того места, где остановился.</p>
             <NxField icon={<Mail size={19} />}>
               <input type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Почта" aria-label="Почта" required />
             </NxField>
@@ -460,6 +461,8 @@ export function AuthScreens() {
             </div>
           </div>
         </form>
+        <NxStage />
+        </div>
       </div>
     );
   }
@@ -471,6 +474,7 @@ export function AuthScreens() {
 
   return (
     <div className="sl-auth nx-auth">
+      <div className="nx-split">
       <div className="nx-col">
         <NxTop step={step} total={5} onBack={back} />
         <div className="nx-step" key={step}>
@@ -579,6 +583,8 @@ export function AuthScreens() {
             </form>
           )}
         </div>
+      </div>
+      <NxStage />
       </div>
     </div>
   );

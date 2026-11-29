@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { ArrowLeft, AtSign, Gift, MessageCircle, Users } from "lucide-react";
+import { ArrowLeft, AtSign, Bell, Gift, Lock, MessageCircle, ShieldCheck, Users } from "lucide-react";
 import { CookieSettingsButton } from "@/components/CookieConsent";
 import { LEGAL_DOCS } from "@/lib/messenger/legal";
 
@@ -144,4 +144,85 @@ export function passwordScore(p: string): number {
 export function StrengthBar({ password }: { password: string }) {
   const s = password ? Math.max(1, passwordScore(password)) : 0;
   return <div className="nx-strength" aria-hidden>{[0, 1, 2, 3].map((k) => <i key={k} className={k < s ? "on" : ""} />)}</div>;
+}
+
+const CHAT: { me: boolean; t: string }[] = [
+  { me: false, t: "Ты уже в MiliGram? 👀" },
+  { me: true, t: "Да, переехал! Тут спокойно" },
+  { me: false, t: "А с безопасностью как?" },
+  { me: true, t: "Вход с 2FA, а о каждом входе приходит уведомление 🔒" },
+  { me: false, t: "Класс, переезжаю тоже!" },
+];
+
+/** Правая витрина: вылетает телефон, в нём друзья переписываются о безопасности MiliGram (печатают по очереди, цикл повторяется). */
+export function NxStage({ intro }: { intro?: boolean }) {
+  const [n, setN] = useState(0);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const wait = (ms: number) => new Promise<void>((r) => { timers.push(setTimeout(r, ms)); });
+    (async () => {
+      await wait(1300);
+      while (!stop) {
+        setN(0);
+        for (let i = 0; i < CHAT.length; i++) {
+          setTyping(true); await wait(950); if (stop) return;
+          setTyping(false); setN(i + 1); await wait(1150);
+        }
+        await wait(3600);
+      }
+    })();
+    return () => { stop = true; timers.forEach(clearTimeout); };
+  }, []);
+  const next = CHAT[n];
+  return (
+    <aside className={`nx-stage ${intro ? "intro" : ""}`} aria-hidden>
+      <div className="nx-orb a" /><div className="nx-orb b" />
+      <div className="nx-phone-in">
+        <div className="nx-phone">
+          <div className="nx-screen">
+            <div className="nx-chat-head">
+              <span className="nx-ava">А</span>
+              <div><b>Алина</b><small>в сети</small></div>
+              <Lock size={15} className="nx-chat-lock" />
+            </div>
+            <div className="nx-chat-body">
+              {CHAT.slice(0, n).map((m, i) => <div key={i} className={`nx-msg ${m.me ? "me" : ""}`}>{m.t}</div>)}
+              {typing && next && <div className={`nx-msg nx-typing ${next.me ? "me" : ""}`}><i /><i /><i /></div>}
+            </div>
+            <div className="nx-chat-input"><span>Сообщение</span><i /></div>
+          </div>
+        </div>
+        <div className="nx-chip-f c1"><ShieldCheck size={16} /> Двухфакторный вход</div>
+        <div className="nx-chip-f c2"><Bell size={16} /> Уведомление о входе</div>
+        <div className="nx-chip-f c3"><Lock size={16} /> Шифрование сессии</div>
+      </div>
+      {!intro && <p className="nx-stage-cap"><b>MiliGram</b> — общайся спокойно.<br />Твой вход под защитой.</p>}
+    </aside>
+  );
+}
+
+/** Приветствие: слева текст и кнопки, справа (на телефоне — сверху) анимированный телефон. */
+export function IntroScreen({ onCreate, onLogin }: { onCreate: () => void; onLogin: () => void }) {
+  return (
+    <div className="nx-split">
+      <div className="nx-col">
+        <div className="nx-step">
+          <p className="nx-brand">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/miligram/icon-512.png" alt="" />MiliGram
+          </p>
+          <h1 className="nx-h1 nx-big">Переписка, в которой тебе спокойно</h1>
+          <p className="nx-p">Чаты, группы и каналы с защитой входа: двухфакторная проверка и уведомление о каждом входе в аккаунт.</p>
+          <div className="nx-foot">
+            <button type="button" className="nx-btn nx-btn-primary" onClick={onCreate}>Создать аккаунт</button>
+            <button type="button" className="nx-btn nx-btn-ghost-solid" onClick={onLogin}>У меня уже есть аккаунт</button>
+            <LegalLinks />
+          </div>
+        </div>
+      </div>
+      <NxStage intro />
+    </div>
+  );
 }
