@@ -2,6 +2,7 @@ import { FieldValue, type Query } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { dmChatId, postMessage, type MessengerAuth } from "./server";
 import type { MessengerAccount, MessengerChat } from "./types";
+import { moderateDatingPhoto, moderateDatingText } from "./datingModeration";
 
 /**
  * Официальный бот знакомств «Velox Знакомства» (@velox_dating).
@@ -84,6 +85,10 @@ async function finishProfile(uid: string, draft: Partial<Profile>, photo: string
 /** Фото, присланное боту: сохраняем, если сейчас шаг загрузки фото. */
 export async function datingPhoto(uid: string, url: string): Promise<void> {
   const st = ((await col("datingState").doc(uid).get()).data() as State | undefined) ?? { step: "idle" };
+  if (st.step === "photo" || st.step === "photo-only") {
+    const mod = await moderateDatingPhoto(uid, url);
+    if (!mod.ok) return say(uid, { text: `${mod.reason}\n\nПришлите другое фото.`, kb: st.step === "photo" ? [B.photoProfile, B.noPhoto] : undefined });
+  }
   if (st.step === "photo") return finishProfile(uid, st.draft ?? {}, url);
   if (st.step === "photo-only") {
     await col("datingProfiles").doc(uid).update({ photo: url });
@@ -196,13 +201,20 @@ export async function datingHandle(uid: string, rawText: string): Promise<void> 
   if (st.step === "about") {
     if (text.length < 5 || text.length > 300) return say(uid, { text: "Напишите от 5 до 300 символов." });
     if (/(https?:\/\/|t\.me|@\w{4,}|\+?\d[\d\s\-()]{8,})/i.test(text)) return say(uid, { text: "Уберите ссылки, @ники и номера телефонов — обменяться контактами можно после взаимной симпатии." });
+    const mod = await moderateDatingText(uid, text, st.draft?.city);
+    if (!mod.ok) return say(uid, { text: `${mod.reason}\n\nПерепишите текст и отправьте ещё раз.` });
     await stRef.set({ step: "photo", draft: { ...st.draft, about: text } });
     return say(uid, { text: "Пришлите своё фото (как обычное фото в этом чате) или выберите кнопку.", kb: [B.photoProfile, B.noPhoto] });
   }
   if (st.step === "photo") {
     if (text === B.photoProfile) {
       const acc = (await col("messengerAccounts").doc(uid).get()).data() as MessengerAccount | undefined;
-      return finishProfile(uid, st.draft ?? {}, acc?.photoURL && /^https?:\/\//.test(acc.photoURL) ? acc.photoURL : null);
+      const pUrl = acc?.photoURL && /^https?:\/\//.test(acc.photoURL) ? acc.photoURL : null;
+      if (pUrl) {
+        const mod = await moderateDatingPhoto(uid, pUrl);
+        if (!mod.ok) return say(uid, { text: `${mod.reason}\n\nПришлите другое фото или создайте анкету без фото.`, kb: [B.photoProfile, B.noPhoto] });
+      }
+      return finishProfile(uid, st.draft ?? {}, pUrl);
     }
     if (text === B.noPhoto) return finishProfile(uid, st.draft ?? {}, null);
     return say(uid, { text: "Пришлите фото или нажмите кнопку.", kb: [B.photoProfile, B.noPhoto] });
@@ -210,6 +222,8 @@ export async function datingHandle(uid: string, rawText: string): Promise<void> 
   if (st.step === "about-only") {
     if (text.length < 5 || text.length > 300) return say(uid, { text: "Напишите от 5 до 300 символов." });
     if (/(https?:\/\/|t\.me|@\w{4,}|\+?\d[\d\s\-()]{8,})/i.test(text)) return say(uid, { text: "Уберите ссылки, @ники и номера телефонов." });
+    const mod = await moderateDatingText(uid, text);
+    if (!mod.ok) return say(uid, { text: `${mod.reason}\n\nПерепишите текст и отправьте ещё раз.` });
     await Promise.all([profRef.update({ about: text }), stRef.set({ step: "idle" }, { merge: true })]);
     return say(uid, { text: "Текст анкеты обновлён ✅", kb: await menuFor(uid) });
   }

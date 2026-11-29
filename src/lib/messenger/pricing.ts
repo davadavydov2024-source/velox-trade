@@ -11,6 +11,6 @@ export const DOCS_VERSION = "2026-11-06";
 /** Документы, с которыми соглашается покупатель перед оплатой. */
 export const PAY_DOCS: { href: string; title: string }[] = [
   { href: "/premium-terms", title: "Условия подписки Mili Premium" },
-  { href: "/terms", title: "Пользовательское соглашение" },
-  { href: "/privacy", title: "Политику конфиденциальности" },
+  { href: "/m/legal/offer", title: "Публичную оферту MiliGram" },
+  { href: "/m/legal/privacy", title: "Политику конфиденциальности MiliGram" },
 ];

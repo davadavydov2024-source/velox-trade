@@ -29,6 +29,7 @@ import { PromoSheet } from "./PromoSheet";
 import { Achievements } from "./Achievements";
 import { AccountSecurity } from "./AccountSecurity";
 import { DeleteAccount } from "./DeleteAccount";
+import { LEGAL_DOCS } from "@/lib/messenger/legal";
 import { AppDownloads } from "./AppDownloads";
 import { AppIconPicker } from "./AppIconPicker";
 import { NumbersSheet, NumberTierChip } from "./Numbers";
@@ -41,7 +42,7 @@ import { ACCENT_CHOICES, FONT_CHOICES, MxTheme, useMxPrefs } from "./prefs";
 import { isHex } from "./color";
 import { MAccount, MChat, MFolder, MFolderType } from "./mtypes";
 
-export type Page = null | "notifications" | "data" | "privacy" | "general" | "folders" | "stickers" | "devices" | "language" | "hotkeys" | "premium" | "admin" | "docs" | "wallet" | "music" | "usernames" | "appicon" | "bots" | "username";
+export type Page = null | "notifications" | "data" | "privacy" | "general" | "folders" | "stickers" | "devices" | "language" | "hotkeys" | "premium" | "admin" | "docs" | "wallet" | "music" | "usernames" | "appicon" | "bots" | "username" | "security" | "more";
 
 function Row({ icon, color, label, value, onClick, right }: { icon: ReactNode; color: string; label: string; value?: string; onClick?: () => void; right?: ReactNode }) {
   return (
@@ -581,7 +582,7 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
   if (page === "appicon") return <AppIconPicker onBack={back} />;
   if (page === "devices") return <div className="flex flex-col h-full"><DevicesPage onBack={back} /></div>;
   if (page === "docs") {
-    const docs: [string, string, string][] = [["/rules", "Правила платформы", "Что можно и нельзя в Velox Trade и MiliGram"], ["/privacy", "Политика конфиденциальности", "Какие данные мы храним и как защищаем"], ["/terms", "Пользовательское соглашение", "Условия использования сервиса"], ["/premium-terms", "Условия подписки Mili Premium", "Оплата, срок действия и возврат"]];
+    const docs: [string, string, string][] = [...LEGAL_DOCS.map((d): [string, string, string] => [`/m/legal/${d.slug}`, d.title, d.short]), ["/premium-terms", "Условия подписки Mili Premium", "Оплата, срок действия и возврат"]];
     return (
       <div className="flex flex-col h-full">
         <PageHeader title="Документы" onBack={back} />
@@ -595,7 +596,7 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
               </a>
             ))}
           </div>
-          <p className="mx-muted text-[12.5px] px-2">Администрация может открывать переписку только для безопасности (по жалобе или при расследовании нарушений), каждый такой доступ записывается в журнал. Подробнее — в Политике конфиденциальности, п. 5.3–5.5.</p>
+          <p className="mx-muted text-[12.5px] px-2">Здесь собраны документы MiliGram. Вопросы по документам и данным — через поддержку в приложении.</p>
         </div>
       </div>
     );
@@ -607,6 +608,49 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
   if (page === "bots") return <div className="flex flex-col h-full"><BotsPage onBack={back} /></div>;
   if (page === "wallet") return <div className="flex flex-col h-full"><WalletPage onBack={back} onOpenPremium={() => setPage("premium")} /></div>;
   if (page === "premium") return <div className="flex flex-col h-full"><PremiumPage onBack={back} account={account} /></div>;
+
+  if (page === "security") {
+    return (
+      <div className="flex flex-col h-full">
+        <PageHeader title="Безопасность" onBack={back} />
+        <div className="mx-scroll flex-1 pt-3 pb-24">
+          <Section title="Приватность и защита">
+            <Row icon={<LockKeyhole size={17} />} color="#8e8e93" label="Конфиденциальность" onClick={() => setPage("privacy")} />
+            <AppLockSettings />
+            <AccountSecurity />
+            <Row icon={<Smartphone size={17} />} color="#3390ec" label="Устройства" value={sessionCount ? String(sessionCount) : undefined} onClick={() => setPage("devices")} />
+          </Section>
+          <Section title="Аккаунт" footer="Удаление нельзя отменить. Профиль, @username и привязка Telegram будут стёрты.">
+            <DeleteAccount />
+          </Section>
+        </div>
+      </div>
+    );
+  }
+
+  if (page === "more") {
+    return (
+      <div className="flex flex-col h-full">
+        <PageHeader title="Ещё" onBack={back} />
+        <div className="mx-scroll flex-1 pt-3 pb-24">
+          <Section title="Оформление и язык">
+            <Row icon={<Settings size={17} />} color="#8e8e93" label="Общие настройки" onClick={() => setPage("general")} />
+            <Row icon={<Smartphone size={17} />} color="#ff9500" label="Иконка приложения" onClick={() => setPage("appicon")} />
+            <Row icon={<Languages size={17} />} color="#af52de" label="Язык" value="Русский" onClick={() => setPage("language")} />
+            <Row icon={<Music2 size={17} />} color="#1db954" label="Музыка" onClick={() => setPage("music")} />
+          </Section>
+          <Section title="Приложение">
+            <Row icon={<Download size={17} />} color="#00b8d9" label="Добавить на экран «Домой»" onClick={() => setInstallHelp(true)} />
+            <AppDownloads />
+            <div className="max-[899px]:hidden"><Row icon={<Keyboard size={17} />} color="#ff9500" label="Горячие клавиши" onClick={() => setPage("hotkeys")} /></div>
+          </Section>
+        </div>
+        <Sheet open={installHelp} onClose={() => setInstallHelp(false)} title="Добавить на экран «Домой»">
+          <InstallSteps />
+        </Sheet>
+      </div>
+    );
+  }
 
   if (page) {
     return (
@@ -836,25 +880,15 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
           <Row icon={<AtSign size={17} />} color="#6c63ff" label="Имя пользователя" onClick={() => setPage("username")} />
           <Row icon={<Star size={17} />} color="#5856d6" label="Юзернеймы" onClick={() => setPage("usernames")} />
           <Row icon={<Music2 size={17} />} color="#1db954" label="Мелодия профиля" value={account.profileTrack ? "Выбрана" : "Не выбрана"} onClick={() => setTrackPicker(true)} />
-          <Row icon={<Folder size={17} />} color="#3390ec" label="Папки чатов" value={folders.length ? String(folders.length) : undefined} onClick={() => setPage("folders")} />
-          <Row icon={<Smartphone size={17} />} color="#ff9500" label="Иконка приложения" onClick={() => setPage("appicon")} />
-          <Row icon={<Smartphone size={17} />} color="#3390ec" label="Устройства" value={sessionCount ? String(sessionCount) : undefined} onClick={() => setPage("devices")} />
         </Section>
 
         <Section>
           <Row icon={<Bell size={17} />} color="#ff3b30" label="Уведомления и звуки" onClick={() => setPage("notifications")} />
-          <Row icon={<LockKeyhole size={17} />} color="#8e8e93" label="Конфиденциальность" onClick={() => setPage("privacy")} />
-          <AppLockSettings />
-          <AccountSecurity />
-          <DeleteAccount />
+          <Row icon={<LockKeyhole size={17} />} color="#8e8e93" label="Конфиденциальность и безопасность" onClick={() => setPage("security")} />
           <Row icon={<Database size={17} />} color="#34c759" label="Данные и память" onClick={() => setPage("data")} />
-          <Row icon={<Settings size={17} />} color="#8e8e93" label="Общие настройки" onClick={() => setPage("general")} />
           <Row icon={<Sticker size={17} />} color="#ff2d55" label="Стикеры и эмодзи" onClick={() => setPage("stickers")} />
-          <Row icon={<Music2 size={17} />} color="#1db954" label="Музыка" onClick={() => setPage("music")} />
-          <Row icon={<Languages size={17} />} color="#af52de" label="Язык" value="Русский" onClick={() => setPage("language")} />
-          <div className="max-[899px]:hidden"><Row icon={<Keyboard size={17} />} color="#ff9500" label="Горячие клавиши" onClick={() => setPage("hotkeys")} /></div>
-          <Row icon={<Download size={17} />} color="#00b8d9" label="Добавить на экран «Домой»" onClick={() => setInstallHelp(true)} />
-          <AppDownloads />
+          <Row icon={<Folder size={17} />} color="#3390ec" label="Папки чатов" value={folders.length ? String(folders.length) : undefined} onClick={() => setPage("folders")} />
+          <Row icon={<Settings size={17} />} color="#8e8e93" label="Ещё" value="Язык, музыка, иконка" onClick={() => setPage("more")} />
         </Section>
 
         <Section>
