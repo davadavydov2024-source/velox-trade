@@ -9,7 +9,7 @@ import { mApi } from "@/lib/messenger/client";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import "./auth-slasher.css";
 import "./auth-notify.css";
-import { IntroScreen, LegalLinks, NxField, NxGem, NxStage, NxTop, OtpCells, StrengthBar, fmtTime } from "./NotifyParts";
+import { IntroScreen, LegalLinks, NxBg, NxField, NxStage, NxTop, OtpCells, StrengthBar, fmtTime } from "./NotifyParts";
 
 const authError = (code?: string) =>
   code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found" ? "Неверная почта или пароль"
@@ -18,7 +18,7 @@ const authError = (code?: string) =>
 function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="sl-auth nx-auth">
-      <NxGem className="corner always" />
+      <NxBg />
       <div className="sl-wrap">
         <div className="sl-col">{children}</div>
       </div>
@@ -429,6 +429,7 @@ export function AuthScreens() {
   if (view === "intro") {
     return (
       <div className="sl-auth nx-auth">
+        <NxBg />
         <IntroScreen onCreate={openWizard} onLogin={() => { setView("login"); setError(""); }} />
       </div>
     );
@@ -438,6 +439,7 @@ export function AuthScreens() {
   if (view === "login") {
     return (
       <div className="sl-auth nx-auth">
+        <NxBg />
         <div className="nx-split">
         <form className="nx-col" noValidate onSubmit={login}>
           <div className="nx-step" key="login">
@@ -475,6 +477,7 @@ export function AuthScreens() {
 
   return (
     <div className="sl-auth nx-auth">
+      <NxBg />
       <div className="nx-split">
       <div className="nx-col">
         <NxTop step={step} total={5} onBack={back} />
