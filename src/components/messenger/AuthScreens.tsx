@@ -2,11 +2,14 @@
 
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { signInWithEmailAndPassword } from "firebase/auth";
-import { ArrowLeft, Check, Copy, ExternalLink, Eye, EyeOff, Loader2, Mail, Send } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, AtSign, Check, Clock, Copy, ExternalLink, Eye, EyeOff, Loader2, Lock, Mail, Send, User } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { mApi } from "@/lib/messenger/client";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import "./auth-slasher.css";
+import "./auth-notify.css";
+import { IntroCarousel, LegalLinks, NxField, NxTop, OtpCells, StrengthBar, fmtTime } from "./NotifyParts";
 
 const authError = (code?: string) =>
   code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found" ? "Неверная почта или пароль"
@@ -14,7 +17,7 @@ const authError = (code?: string) =>
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <div className="sl-auth">
+    <div className="sl-auth nx-auth">
       <div className="sl-wrap">
         <div className="sl-col">{children}</div>
       </div>
@@ -248,25 +251,78 @@ export function ResetScreen({ initialEmail, onBack, mode = "login", lockEmail, o
   );
 }
 
+const CODE_TTL_SEC = 600; // как на сервере: код живёт 10 минут
+const RESEND_SEC = 60;
+type View = "intro" | "wizard" | "login";
+
+/**
+ * Вход и регистрация: приветствие-карусель -> мастер из 5 шагов (имя, @username, почта, код из письма, пароль)
+ * либо экран входа. Почта подтверждается кодом ДО создания аккаунта; сервер не создаст аккаунт без подтверждённой почты.
+ */
 export function AuthScreens() {
-  const [mode, setMode] = useState<"login" | "register">("register");
   const open = useGate();
+  const [view, setView] = useState<View>("intro");
+  const [step, setStep] = useState(1);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [name, setName] = useState("");
   const [handle, setHandle] = useState("");
-  const [handleEdited, setHandleEdited] = useState(false);
-  const [code, setCode] = useState("");
+  const [handleState, setHandleState] = useState<{ state: "idle" | "checking" | "ok" | "bad"; message?: string }>({ state: "idle" });
+  const [code, setCode] = useState(""); // код доступа (если регистрация закрыта)
+  const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [tg, setTg] = useState<{ code: string; botUrl: string } | null>(null);
-  const [withTelegram, setWithTelegram] = useState(false); // «почта + Telegram»: привязать бота прямо сейчас (необязательно)
+  const [withTelegram, setWithTelegram] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [tgEnabled, setTgEnabled] = useState(false);
+  const [emailCode, setEmailCode] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const [expiresAt, setExpiresAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [emailHint, setEmailHint] = useState<{ message: string; suggestion?: string } | null>(null);
+  const confirmingRef = useRef(false);
+
   useEffect(() => { getFeatureFlags().then((f) => setTgEnabled(!!(f.telegramLoginEnabled || f.telegramRegisterEnabled))).catch(() => {}); }, []);
 
-  // пока человек не менял @username вручную — показываем предложенный по имени
-  const shownHandle = handleEdited ? handle : handleBase(name, email) + "••••";
+  // таймеры шага с кодом: «действует ещё» и «отправить повторно через»
+  useEffect(() => {
+    if (view !== "wizard" || step !== 4) return;
+    const t = setInterval(() => { setNow(Date.now()); setResendIn((n) => (n > 0 ? n - 1 : 0)); }, 1000);
+    return () => clearInterval(t);
+  }, [view, step]);
+
+  // живая проверка @username
+  useEffect(() => {
+    if (view !== "wizard" || step !== 2) return;
+    if (!HANDLE_OK.test(handle)) { setHandleState({ state: "idle" }); return; }
+    setHandleState({ state: "checking" });
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/messenger/handle-check?handle=${encodeURIComponent(handle)}`, { signal: ctrl.signal });
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 429 || r.status >= 500) return setHandleState({ state: "idle" }); // сервер всё равно проверит при создании
+        setHandleState(d.ok ? { state: "ok" } : { state: "bad", message: d.error || "Этот @username занят" });
+      } catch { if (!ctrl.signal.aborted) setHandleState({ state: "idle" }); }
+    }, 450);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  }, [handle, step, view]);
+
+  // шестая цифра введена — проверяем код сразу
+  useEffect(() => { if (view === "wizard" && step === 4 && emailCode.length === 6) void confirmCode(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [emailCode]);
+
+  const secondsLeft = Math.max(0, Math.round((expiresAt - now) / 1000));
+
+  function openWizard() { setView("wizard"); setStep(1); setError(""); }
+  function back() {
+    setError(""); setCodeError("");
+    if (step === 1) return setView("intro");
+    if (step === 4) setEmailCode("");
+    setStep((n) => n - 1);
+  }
 
   async function login(e: FormEvent) {
     e.preventDefault();
@@ -275,28 +331,78 @@ export function AuthScreens() {
     catch (err: any) { setError(authError(err?.code)); setBusy(false); }
   }
 
-  async function register(e: FormEvent) {
-    e.preventDefault();
-    const bad = checkFields({ name, handle: handleEdited ? handle : "aaaa", email, password });
-    if (bad) return setError(bad);
+  /** Проверка адреса при уходе из поля: опечатки, одноразовые и выдуманные почты. */
+  async function checkEmail() {
+    const v = email.trim();
+    setEmailHint(null);
+    if (!EMAIL_OK.test(v)) return;
+    try {
+      const r = await fetch("/api/auth/email-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: v }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.ok === false) setEmailHint({ message: d.error, suggestion: d.suggestion });
+    } catch {}
+  }
+
+  async function sendEmailCode() {
+    const res = await fetch("/api/auth/email-code/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email.trim(), purpose: "messenger" }) });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok || (res.status === 429 && data.retryAfter)) {
+      setNow(Date.now());
+      setExpiresAt(Date.now() + CODE_TTL_SEC * 1000);
+      setResendIn(res.ok ? RESEND_SEC : Math.max(data.retryAfter, 1));
+      return;
+    }
+    if (data.suggestion) setEmailHint({ message: data.error, suggestion: data.suggestion });
+    throw new Error(data.error || "Не удалось отправить код");
+  }
+
+  // Шаг 3: почта введена -> отправили код -> шаг 4
+  async function submitEmail() {
+    if (!EMAIL_OK.test(email.trim())) return setError("Проверь почту — она записана неверно");
+    if (emailHint && !emailHint.suggestion) return setError(emailHint.message);
+    setBusy(true); setError("");
+    try { await sendEmailCode(); setEmailCode(""); setCodeError(""); setStep(4); }
+    catch (err: any) { setError(errText(err)); }
+    setBusy(false);
+  }
+
+  // Шаг 4: код введён -> проверили -> шаг 5
+  async function confirmCode() {
+    if (confirmingRef.current || emailCode.length !== 6) return;
+    if (secondsLeft <= 0) { setCodeError("Код истёк — запроси новый"); setEmailCode(""); return; }
+    confirmingRef.current = true; setBusy(true); setCodeError("");
+    try {
+      const res = await fetch("/api/auth/email-code/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email.trim(), code: emailCode }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setCodeError(data.error || "Не удалось проверить код"); setEmailCode(""); return; }
+      setError(""); setStep(5);
+    } catch (err: any) { setCodeError(errText(err)); setEmailCode(""); }
+    finally { confirmingRef.current = false; setBusy(false); }
+  }
+
+  async function resend() {
+    setCodeError("");
+    try { await sendEmailCode(); setEmailCode(""); } catch (err: any) { setCodeError(errText(err)); }
+  }
+
+  // Шаг 5: пароль + согласие -> создаём аккаунт
+  async function finish() {
+    if (password.length < 8) return setError("Пароль — минимум 8 символов");
+    if (!consent) return setError("Нужно принять документы, чтобы создать аккаунт");
     setBusy(true); setError("");
     try {
       const gateToken = await getGateToken(open, code);
-      let h = handleEdited ? handle : suggestHandle(name, email);
-      for (let attempt = 0; ; attempt++) {
-        try {
-          const r = await mApi<{ done?: boolean; code?: string; botUrl?: string }>("signup", { gateToken, email: email.trim(), password, handle: h, displayName: name.trim(), telegram: withTelegram });
-          if (r.done) await signInWithEmailAndPassword(auth, email.trim(), password); // без Telegram: аккаунт готов, просто входим
-          else if (r.code && r.botUrl) setTg({ code: r.code, botUrl: r.botUrl });
-          else throw new Error("Сервер не вернул ссылку на бота. Попробуй ещё раз");
-          break;
-        } catch (err: any) {
-          // автоподбор: если такой @username занят — тихо пробуем другой (вручную введённый не трогаем)
-          if (!handleEdited && handleTaken(err) && attempt < 4) { h = suggestHandle(name, email); continue; }
-          throw err;
-        }
-      }
-    } catch (err: any) { console.error("signup", err); setError(errText(err)); }
+      const r = await mApi<{ done?: boolean; code?: string; botUrl?: string }>("signup", { gateToken, email: email.trim(), password, handle, displayName: name.trim(), telegram: withTelegram });
+      if (r.done) await signInWithEmailAndPassword(auth, email.trim(), password); // без Telegram: аккаунт готов, просто входим
+      else if (r.code && r.botUrl) setTg({ code: r.code, botUrl: r.botUrl });
+      else throw new Error("Сервер не вернул ссылку на бота. Попробуй ещё раз");
+    } catch (err: any) {
+      console.error("signup", err);
+      const msg = errText(err);
+      if (handleTaken(err)) { setStep(2); setHandleState({ state: "bad", message: "Этот @username успели занять — выбери другой" }); }
+      else if (err?.status === 403 && /почт/i.test(msg)) { setStep(3); setError(msg); }
+      else setError(msg);
+    }
     setBusy(false);
   }
 
@@ -304,7 +410,7 @@ export function AuthScreens() {
     return (
       <TelegramStep
         botUrl={tg.botUrl}
-        onCancel={() => { setTg(null); setMode("register"); }}
+        onCancel={() => { setTg(null); setView("wizard"); setStep(5); }}
         poll={async () => {
           const r = await mApi<{ done: boolean; expired?: boolean }>(`signup?code=${encodeURIComponent(tg.code)}`);
           if (r.expired) return "Время вышло. Начни регистрацию заново.";
@@ -318,42 +424,163 @@ export function AuthScreens() {
 
   if (resetting) return <ResetScreen initialEmail={email} onBack={() => setResetting(false)} />;
 
-  const isReg = mode === "register";
-  return (
-    <Shell>
-      <Logo subtitle={isReg ? "Создайте аккаунт MiliGram" : "Войдите в аккаунт MiliGram"} />
-      <div className="sl-tabs">
-        {([["register", "Регистрация"], ["login", "Вход"]] as const).map(([m, label]) => (
-          <button key={m} type="button" onClick={() => { setMode(m); setError(""); }} aria-pressed={mode === m} className={`sl-tab ${mode === m ? "sl-tab-on" : ""}`}>{label}</button>
-        ))}
+  // ---------- приветствие ----------
+  if (view === "intro") {
+    return (
+      <div className="sl-auth nx-auth">
+        <IntroCarousel onCreate={openWizard} onLogin={() => { setView("login"); setError(""); }} />
       </div>
-      <form noValidate onSubmit={isReg ? register : login} className="card p-5 space-y-3">
-        {isReg && <input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Имя" aria-label="Имя" maxLength={40} className="input-field" required />}
-        <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Почта" aria-label="Почта" className="input-field" required />
-        <PasswordField value={password} onChange={setPassword} autoComplete={isReg ? "new-password" : "current-password"} placeholder={isReg ? "Пароль (от 8 символов)" : "Пароль"} />
-        {!isReg && <button type="button" onClick={() => setResetting(true)} className="block ml-auto -mt-1 text-xs text-accent">Забыли пароль?</button>}
-        {isReg && (
-          <HandleLine handle={shownHandle} edited={handleEdited} onEdit={() => { setHandle(suggestHandle(name, email)); setHandleEdited(true); }} onChange={setHandle} />
-        )}
-        {isReg && !open && <input autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Код доступа" className="input-field" required />}
-        {error && <p className="text-sm text-red-300">{error}</p>}
-        <button type="submit" disabled={busy} className="btn-primary w-full py-3.5 text-base flex items-center justify-center gap-2 disabled:opacity-60">
-          {busy && <Loader2 size={18} className="animate-spin" />} {isReg ? "Создать аккаунт" : "Войти"}
-        </button>
-        {isReg && (
-          <label className="flex items-start gap-2.5 text-[12.5px] text-white/55 cursor-pointer select-none">
-            <input type="checkbox" checked={withTelegram} onChange={(e) => setWithTelegram(e.target.checked)} className="mt-0.5 sl-check" />
-            <span>Сразу привязать Telegram — придут уведомления о входах и работает вход по коду. Можно и позже в Настройках.</span>
-          </label>
-        )}
-      </form>
-      {tgEnabled && (
-        <div className="mt-3 space-y-2.5">
-          <p className="text-center text-[11.5px] text-white/35">или без почты и пароля</p>
-          <TelegramButton label={isReg ? "Продолжить с Telegram" : "Войти через Telegram"} />
+    );
+  }
+
+  // ---------- вход ----------
+  if (view === "login") {
+    return (
+      <div className="sl-auth nx-auth">
+        <form className="nx-col" noValidate onSubmit={login}>
+          <div className="nx-step" key="login">
+            <div className="nx-top"><button type="button" className="nx-back" onClick={() => setView("intro")} aria-label="Назад"><ArrowLeft size={18} /></button></div>
+            <h1 className="nx-h1">С возвращением</h1>
+            <p className="nx-p">Войди в свой аккаунт MiliGram.</p>
+            <NxField icon={<Mail size={19} />}>
+              <input type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Почта" aria-label="Почта" required />
+            </NxField>
+            <NxField icon={<Lock size={19} />}>
+              <input type={showPw ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Пароль" aria-label="Пароль" required />
+              <button type="button" className="nx-eye" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? "Скрыть пароль" : "Показать пароль"}>{showPw ? <EyeOff size={19} /> : <Eye size={19} />}</button>
+            </NxField>
+            <button type="button" onClick={() => setResetting(true)} className="nx-link-btn" style={{ alignSelf: "flex-end", marginTop: 6 }}>Забыли пароль?</button>
+            {error && <p className="nx-err">{error}</p>}
+            <div className="nx-foot">
+              <button type="submit" disabled={busy || !email.trim() || !password} className="nx-btn nx-btn-primary">
+                {busy ? <Loader2 size={20} className="animate-spin" /> : "Войти"}
+              </button>
+              {tgEnabled && <TelegramButton label="Войти через Telegram" />}
+              <button type="button" className="nx-btn nx-btn-ghost" onClick={openWizard}>Создать аккаунт</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // ---------- мастер регистрации ----------
+  const nameOk = name.trim().length >= 2;
+  const handleOk = HANDLE_OK.test(handle) && handleState.state !== "bad" && handleState.state !== "checking";
+  const emailOk = EMAIL_OK.test(email.trim());
+
+  return (
+    <div className="sl-auth nx-auth">
+      <div className="nx-col">
+        <NxTop step={step} total={5} onBack={back} />
+        <div className="nx-step" key={step}>
+          {step === 1 && (
+            <form noValidate onSubmit={(e) => { e.preventDefault(); if (!nameOk) return; if (!handle) setHandle(suggestHandle(name)); setStep(2); }} style={{ display: "contents" }}>
+              <h1 className="nx-h1">Как тебя зовут?</h1>
+              <p className="nx-p">Это имя увидят твои друзья в чатах. Его можно будет поменять.</p>
+              <NxField icon={<User size={19} />}>
+                <input autoFocus autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Имя" aria-label="Имя" maxLength={40} enterKeyHint="next" />
+              </NxField>
+              <div className="nx-foot"><button type="submit" disabled={!nameOk} className="nx-btn nx-btn-primary">Продолжить</button></div>
+            </form>
+          )}
+
+          {step === 2 && (
+            <form noValidate onSubmit={(e) => { e.preventDefault(); if (handleOk) setStep(3); }} style={{ display: "contents" }}>
+              <h1 className="nx-h1">Придумай @username</h1>
+              <p className="nx-p">Уникальное имя, по которому тебя смогут найти в MiliGram.</p>
+              <NxField bad={handleState.state === "bad"}>
+                <span className="nx-at">@</span>
+                <input autoFocus autoComplete="off" autoCapitalize="none" spellCheck={false} value={handle} placeholder="username" aria-label="@username" maxLength={24} enterKeyHint="next"
+                  onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} />
+                {handleState.state === "checking" && <Loader2 size={18} className="animate-spin" />}
+                {handleState.state === "ok" && <Check size={18} color="#9be7b0" />}
+              </NxField>
+              <p className={`nx-hint ${handleState.state === "bad" ? "err" : handleState.state === "ok" ? "ok" : ""}`}>
+                {handleState.state === "bad" ? handleState.message : handleState.state === "ok" ? "Свободно" : "Латинские буквы, цифры и _, от 4 символов"}
+              </p>
+              {handleState.state === "bad" && <button type="button" className="nx-chip" onClick={() => setHandle(suggestHandle(name))}>Подобрать другой</button>}
+              <div className="nx-foot"><button type="submit" disabled={!handleOk} className="nx-btn nx-btn-primary">Продолжить</button></div>
+            </form>
+          )}
+
+          {step === 3 && (
+            <form noValidate onSubmit={(e) => { e.preventDefault(); void submitEmail(); }} style={{ display: "contents" }}>
+              <h1 className="nx-h1">Твоя почта</h1>
+              <p className="nx-p">Отправим на неё письмо с кодом, чтобы убедиться, что она твоя.</p>
+              <NxField icon={<Mail size={19} />} bad={!!emailHint}>
+                <input autoFocus type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} placeholder="name@gmail.com" aria-label="Почта" enterKeyHint="send"
+                  onChange={(e) => { setEmail(e.target.value); setEmailHint(null); setError(""); }} onBlur={checkEmail} />
+              </NxField>
+              {emailHint && (
+                <p className="nx-hint err">{emailHint.message}{" "}
+                  {emailHint.suggestion && <button type="button" onClick={() => { setEmail(emailHint.suggestion!); setEmailHint(null); }}>Исправить на {emailHint.suggestion}</button>}
+                </p>
+              )}
+              {error && <p className="nx-err">{error}</p>}
+              <div className="nx-foot">
+                <button type="submit" disabled={busy || !emailOk} className="nx-btn nx-btn-primary">
+                  {busy ? <Loader2 size={20} className="animate-spin" /> : "Получить код"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {step === 4 && (
+            <form noValidate onSubmit={(e) => { e.preventDefault(); void confirmCode(); }} style={{ display: "contents" }}>
+              <h1 className="nx-h1">Код подтверждения</h1>
+              <p className="nx-p">Код отправлен на <span style={{ color: "#fff" }}>{email.trim()}</span></p>
+              <OtpCells value={emailCode} onChange={(v) => { setEmailCode(v); setCodeError(""); }} disabled={busy} error={!!codeError} />
+              {codeError && <p className="nx-err">{codeError}</p>}
+              <div className="nx-timer">
+                <div className="nx-timer-row"><Clock size={18} /> {secondsLeft > 0 ? "Код действует ещё" : "Код истёк"} <b>{fmtTime(secondsLeft)}</b></div>
+                <div className="nx-bar"><i style={{ width: `${(secondsLeft / CODE_TTL_SEC) * 100}%` }} /></div>
+              </div>
+              <p className="nx-note"><Lock size={15} /> Никому не сообщай код — даже «сотрудникам MiliGram». Мы его никогда не спрашиваем. Письма нет? Загляни в «Спам».</p>
+              <div className="nx-foot">
+                <button type="button" disabled={busy || resendIn > 0} onClick={resend} className="nx-btn nx-btn-primary">
+                  {busy ? <Loader2 size={20} className="animate-spin" /> : resendIn > 0 ? `Отправить повторно через ${fmtTime(resendIn)}` : "Отправить код ещё раз"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {step === 5 && (
+            <form noValidate onSubmit={(e) => { e.preventDefault(); void finish(); }} style={{ display: "contents" }}>
+              <h1 className="nx-h1">Придумай пароль</h1>
+              <p className="nx-p">Минимум 8 символов. Надёжнее — с цифрами, заглавными буквами и знаками.</p>
+              <NxField icon={<Lock size={19} />}>
+                <input autoFocus type={showPw ? "text" : "password"} autoComplete="new-password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} placeholder="Пароль" aria-label="Пароль" />
+                <button type="button" className="nx-eye" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? "Скрыть пароль" : "Показать пароль"}>{showPw ? <EyeOff size={19} /> : <Eye size={19} />}</button>
+              </NxField>
+              <StrengthBar password={password} />
+              {!open && (
+                <NxField icon={<AtSign size={19} />}>
+                  <input autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Код доступа" aria-label="Код доступа" />
+                </NxField>
+              )}
+              <label className="nx-check">
+                <input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); setError(""); }} />
+                <span>
+                  Мне есть 14 лет. Я принимаю <Link href="/m/legal/rules" target="_blank">Правила пользования</Link>, <Link href="/m/legal/privacy" target="_blank">Политику конфиденциальности</Link> и даю <Link href="/m/legal/pd-consent" target="_blank">Согласие на обработку персональных данных</Link>
+                </span>
+              </label>
+              <label className="nx-check">
+                <input type="checkbox" checked={withTelegram} onChange={(e) => setWithTelegram(e.target.checked)} />
+                <span>Привязать Telegram сейчас — уведомления о входах и вход по коду (необязательно, можно позже)</span>
+              </label>
+              {error && <p className="nx-err">{error}</p>}
+              <div className="nx-foot">
+                <button type="submit" disabled={busy || password.length < 8 || !consent} className="nx-btn nx-btn-primary">
+                  {busy ? <Loader2 size={20} className="animate-spin" /> : "Создать аккаунт"}
+                </button>
+                <LegalLinks newTab />
+              </div>
+            </form>
+          )}
         </div>
-      )}
-    </Shell>
+      </div>
+    </div>
   );
 }
 

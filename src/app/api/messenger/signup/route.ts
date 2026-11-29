@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
+import { validateEmail } from "@/lib/emailValidation";
 import { RESERVED_HANDLES, HANDLE_RE, createAccount, createLinkRequest, fail, gatePassed, telegramConflict } from "@/lib/messenger/server";
 
 export const runtime = "nodejs";
@@ -27,15 +28,22 @@ export async function POST(req: NextRequest) {
   if (password.length < 8 || password.length > 100) return fail("Пароль — от 8 символов");
   if (!HANDLE_RE.test(handle)) return fail("@username: 4–24 символа, латиница, цифры и _, начинается с буквы");
   if (displayName.length < 2 || displayName.length > 40) return fail("Имя — от 2 до 40 символов");
+  const emailCheck = await validateEmail(email);
+  if (!emailCheck.ok) return fail(emailCheck.error || "Некорректная почта");
   const db = adminDb();
   if (RESERVED_HANDLES.has(handle) || (await db.collection("messengerHandles").doc(handle).get()).exists) return fail("Этот @username уже занят", 409);
+
+  // Почта должна быть подтверждена кодом из письма (/api/auth/email-code/send + confirm) — иначе аккаунт не создаём.
+  const codeRef = db.collection("emailVerificationCodes").doc(email);
+  const cd = (await codeRef.get()).data() as { verified?: boolean; verifiedAt?: number } | undefined;
+  if (!cd?.verified || !cd.verifiedAt || Date.now() - cd.verifiedAt > 30 * 60_000) return fail("Сначала подтверди почту кодом из письма", 403);
 
   const auth = adminAuth();
   const withTelegram = b.telegram === true;
   let uid: string;
   let created = false;
   try {
-    uid = (await auth.createUser({ email, password, displayName })).uid;
+    uid = (await auth.createUser({ email, password, displayName, emailVerified: true })).uid;
     created = true;
   } catch (e: any) {
     if (e?.code === "auth/invalid-password") return fail("Слишком простой пароль");
@@ -46,7 +54,7 @@ export async function POST(req: NextRequest) {
     const [acc, pend] = await Promise.all([db.collection("messengerAccounts").doc(existing.uid).get(), db.collection("messengerPending").doc(existing.uid).get()]);
     if (acc.exists) return fail("Эта почта уже зарегистрирована в MiliGram — просто войди", 409);
     if (!pend.exists) return fail("Эта почта уже есть на сайте Velox Trade: войди в аккаунт и открой MiliGram — там останется выбрать имя и привязать Telegram", 409);
-    await auth.updateUser(existing.uid, { password, displayName });
+    await auth.updateUser(existing.uid, { password, displayName, emailVerified: true });
     uid = existing.uid;
   }
 
@@ -59,11 +67,13 @@ export async function POST(req: NextRequest) {
       return fail(e?.message === "handle-taken" ? "Этот @username уже занят" : "Не удалось создать аккаунт", e?.message === "handle-taken" ? 409 : 500);
     }
     await db.collection("messengerPending").doc(uid).delete().catch(() => {});
+    await codeRef.delete().catch(() => {}); // код использован
     return NextResponse.json({ done: true });
   }
 
   const { code, botUrl } = await createLinkRequest(uid);
   await db.collection("messengerPending").doc(uid).set({ handle, displayName, code, createdAt: Date.now() });
+  await codeRef.delete().catch(() => {});
   return NextResponse.json({ code, botUrl });
 }
 

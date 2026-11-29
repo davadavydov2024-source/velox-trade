@@ -1,0 +1,160 @@
+/* Экраны входа и регистрации в стиле «чёрное стекло»: белая кнопка-таблетка, большие заголовки, полоски прогресса. */
+.sl-auth.nx-auth {
+  --nx-mut: rgba(255, 255, 255, .56);
+  --nx-line: rgba(255, 255, 255, .14);
+  --nx-glass: rgba(255, 255, 255, .06);
+  --nx-err: #ff8f8f;
+  background:
+    radial-gradient(70% 38% at 12% 4%, rgba(255, 255, 255, .10), transparent 70%),
+    radial-gradient(55% 34% at 100% 62%, rgba(255, 255, 255, .06), transparent 72%),
+    radial-gradient(60% 30% at 0% 100%, rgba(255, 255, 255, .05), transparent 70%),
+    #050505;
+  color: #fff;
+}
+.nx-auth *:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* ---- каркас ---- */
+.nx-col {
+  width: min(100%, 440px);
+  min-height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(18px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));
+}
+.nx-step { animation: nx-in .38s cubic-bezier(.2, .8, .2, 1) both; display: flex; flex-direction: column; flex: 1; }
+@keyframes nx-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .nx-step, .nx-track { animation: none !important; transition: none !important; } }
+
+.nx-top { display: flex; align-items: center; gap: 14px; min-height: 44px; }
+.nx-back {
+  width: 40px; height: 40px; flex: none; border-radius: 50%;
+  display: grid; place-items: center; color: #fff;
+  background: var(--nx-glass); border: 1px solid var(--nx-line);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.nx-prog { flex: 1; display: flex; gap: 6px; }
+.nx-seg { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .18); transition: background .3s, box-shadow .3s; }
+.nx-seg.on { background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, .55); }
+.nx-count { font-size: 13px; color: var(--nx-mut); font-variant-numeric: tabular-nums; }
+.nx-brand-sm { font-size: 12px; letter-spacing: .32em; text-transform: uppercase; color: var(--nx-mut); }
+
+.nx-h1 { font-size: 32px; line-height: 1.1; font-weight: 750; letter-spacing: -.02em; margin-top: 34px; }
+.nx-p { margin-top: 10px; font-size: 15.5px; line-height: 1.45; color: var(--nx-mut); }
+
+/* ---- поля ---- */
+.nx-field {
+  display: flex; align-items: center; gap: 11px;
+  height: 58px; padding: 0 16px; margin-top: 26px;
+  border-radius: 16px; border: 1px solid var(--nx-line); background: var(--nx-glass);
+  color: var(--nx-mut);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.nx-field + .nx-field { margin-top: 12px; }
+.nx-field:focus-within { border-color: rgba(255, 255, 255, .72); background: rgba(255, 255, 255, .09); box-shadow: 0 0 0 4px rgba(255, 255, 255, .06); color: #fff; }
+.nx-field.bad { border-color: rgba(255, 143, 143, .7); }
+.nx-field input { flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: 0; color: #fff; font-size: 17px; }
+.nx-field input::placeholder { color: rgba(255, 255, 255, .32); }
+.nx-field .nx-at { color: rgba(255, 255, 255, .8); font-size: 17px; }
+.nx-eye { color: var(--nx-mut); padding: 6px; margin-right: -6px; }
+.nx-hint { margin-top: 9px; font-size: 12.5px; line-height: 1.4; color: var(--nx-mut); }
+.nx-hint.err, .nx-err { color: var(--nx-err); }
+.nx-hint.ok { color: #9be7b0; }
+.nx-hint button, .nx-chip { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+.nx-chip { display: inline-flex; margin-top: 10px; padding: 7px 12px; border-radius: 999px; background: var(--nx-glass); border: 1px solid var(--nx-line); text-decoration: none; font-size: 13px; }
+.nx-err { margin-top: 12px; font-size: 14px; line-height: 1.4; }
+
+/* ---- кнопки ---- */
+.nx-foot { margin-top: auto; padding-top: 26px; display: grid; gap: 10px; }
+.nx-btn {
+  width: 100%; height: 58px; border-radius: 18px; font-size: 17px; font-weight: 650;
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  transition: transform .15s, opacity .2s, background .2s;
+}
+.nx-btn:active:not(:disabled) { transform: scale(.985); }
+.nx-btn-primary { background: linear-gradient(#fff, #dedede); color: #0a0a0a; box-shadow: 0 0 28px rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .12); }
+.nx-btn-primary:disabled { background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .34); box-shadow: none; }
+.nx-btn-ghost { background: transparent; color: #fff; font-weight: 600; height: 48px; }
+.nx-btn-ghost-solid { background: var(--nx-glass); color: #fff; border: 1px solid var(--nx-line); margin-top: 8px; }
+.nx-link-btn { font-size: 14.5px; color: rgba(255, 255, 255, .8); padding: 8px; text-align: center; }
+.nx-link-btn:disabled { color: rgba(255, 255, 255, .34); }
+
+/* ---- приветствие ---- */
+.nx-brand { text-align: center; font-size: 12px; letter-spacing: .4em; text-transform: uppercase; color: var(--nx-mut); padding-top: 14px; }
+.nx-slides { overflow: hidden; margin: 22px -22px 0; flex: 1; display: flex; align-items: center; touch-action: pan-y; }
+.nx-track { display: flex; width: 100%; transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+.nx-slide { min-width: 100%; padding: 0 22px; }
+.nx-hero {
+  border-radius: 30px; padding: 34px 26px 30px; text-align: center;
+  background: linear-gradient(160deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .03));
+  border: 1px solid var(--nx-line);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  min-height: 330px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.nx-ico { width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .08); border: 1px solid var(--nx-line); box-shadow: 0 0 40px rgba(255, 255, 255, .08); }
+.nx-hero h2 { margin-top: 30px; font-size: 30px; line-height: 1.12; font-weight: 750; letter-spacing: -.02em; }
+.nx-hero p { margin-top: 14px; font-size: 16px; line-height: 1.45; color: var(--nx-mut); }
+.nx-dots { display: flex; justify-content: center; gap: 8px; margin: 20px 0 18px; }
+.nx-dot { width: 6px; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .25); transition: width .3s, background .3s; }
+.nx-dot.on { width: 22px; background: #fff; }
+.nx-links { display: grid; gap: 4px; justify-items: center; margin-top: 6px; padding-bottom: 6px; }
+.nx-links a { font-size: 13.5px; color: rgba(255, 255, 255, .62); padding: 6px 8px; text-decoration: none; }
+.nx-links a:hover, .nx-links button:hover { color: #fff; }
+.nx-links button { font-size: 13.5px; color: rgba(255, 255, 255, .62); padding: 6px 8px; }
+
+/* ---- код ---- */
+.nx-otp { display: flex; gap: 9px; margin-top: 28px; }
+.nx-cell {
+  flex: 1; min-width: 0; aspect-ratio: 1 / 1.18; max-height: 66px; border-radius: 15px;
+  display: grid; place-items: center; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums;
+  border: 1px solid var(--nx-line); background: var(--nx-glass); transition: all .15s;
+}
+.nx-cell.act { border-color: rgba(255, 255, 255, .8); background: rgba(255, 255, 255, .1); box-shadow: 0 0 0 4px rgba(255, 255, 255, .06); }
+.nx-cell.fill { border-color: rgba(255, 255, 255, .4); }
+.nx-cell.bad { border-color: rgba(255, 143, 143, .75); color: var(--nx-err); animation: nx-shake .35s; }
+@keyframes nx-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+.nx-caret { width: 2px; height: 26px; background: #fff; animation: nx-blink 1s steps(1) infinite; }
+@keyframes nx-blink { 50% { opacity: 0; } }
+.nx-timer { margin-top: 16px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--nx-line); background: var(--nx-glass); }
+.nx-timer-row { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--nx-mut); }
+.nx-timer-row b { margin-left: auto; color: #fff; font-size: 16px; font-variant-numeric: tabular-nums; }
+.nx-bar { margin-top: 11px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.nx-bar i { display: block; height: 100%; background: #fff; border-radius: 3px; transition: width 1s linear; }
+.nx-note { margin-top: 14px; display: flex; gap: 9px; font-size: 12.5px; line-height: 1.45; color: var(--nx-mut); }
+.nx-note svg { flex: none; margin-top: 1px; }
+
+/* ---- пароль и согласие ---- */
+.nx-strength { display: flex; gap: 6px; margin-top: 12px; }
+.nx-strength i { flex: 1; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .14); transition: background .25s; }
+.nx-strength i.on { background: #fff; }
+.nx-check { display: flex; align-items: flex-start; gap: 12px; margin-top: 20px; font-size: 13.5px; line-height: 1.5; color: var(--nx-mut); cursor: pointer; }
+.nx-check input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 7px; border: 1.5px solid rgba(255, 255, 255, .4); background: transparent; display: grid; place-items: center; transition: all .15s; }
+.nx-check input:checked { background: #fff; border-color: #fff; }
+.nx-check input:checked::after { content: ""; width: 5px; height: 10px; border: solid #0a0a0a; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.nx-check a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- документы ---- */
+.nx-legal { padding-bottom: 40px; }
+.nx-doc { margin-top: 24px; display: grid; gap: 22px; }
+.nx-doc h2 { font-size: 17px; font-weight: 700; margin-bottom: 8px; }
+.nx-doc p { font-size: 14.5px; line-height: 1.6; color: rgba(255, 255, 255, .72); }
+.nx-doc p + p { margin-top: 8px; }
+.nx-doc-nav { margin-top: 34px; padding-top: 20px; border-top: 1px solid var(--nx-line); display: grid; gap: 4px; }
+.nx-doc-nav a { color: rgba(255, 255, 255, .62); font-size: 14px; padding: 7px 0; text-decoration: none; }
+.nx-doc-nav a:hover { color: #fff; }
+
+/* ---- старые экраны (Telegram-шаг, сброс пароля, «Продолжить») в том же стиле ---- */
+.sl-auth.nx-auth .sl-title { font-size: 30px; font-weight: 750; letter-spacing: -.02em; }
+.sl-auth.nx-auth .sl-sub { color: var(--nx-mut); }
+.sl-auth.nx-auth .card { background: var(--nx-glass); border: 1px solid var(--nx-line); border-radius: 22px; padding: 18px; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.sl-auth.nx-auth .input-field { background: var(--nx-glass); border: 1px solid var(--nx-line); border-radius: 14px; min-height: 54px; color: #fff; }
+.sl-auth.nx-auth .input-field:focus { border-color: rgba(255, 255, 255, .72); outline: 0; box-shadow: 0 0 0 4px rgba(255, 255, 255, .06); }
+.sl-auth.nx-auth .btn-primary { background: linear-gradient(#fff, #dedede); color: #0a0a0a; border: 0; border-radius: 16px; min-height: 54px; font-weight: 650; }
+.sl-auth.nx-auth .btn-secondary { background: var(--nx-glass); border: 1px solid var(--nx-line); border-radius: 16px; color: #fff; }
+.sl-auth.nx-auth .text-accent { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+.sl-auth.nx-auth .sl-check { accent-color: #fff; }
+@media (hover: hover) {
+  .sl-auth.nx-auth .btn-primary:hover { filter: brightness(.95); }
+  .nx-back:hover { background: rgba(255, 255, 255, .12); }
+}
