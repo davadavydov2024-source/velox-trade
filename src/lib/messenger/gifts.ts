@@ -16,6 +16,7 @@ export interface GiftDef {
   colors: [string, string]; // градиент плитки
   limited?: number; // тираж; без поля — безлимит
   nft?: boolean; // уникальный NFT-подарок: при покупке выпадают номер, модель, фон и узор (limited = тираж)
+  retired?: boolean; // hidden from shop
 }
 
 export const GIFT_MIN_PRICE = 5;
