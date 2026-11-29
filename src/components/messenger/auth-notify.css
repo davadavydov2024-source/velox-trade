@@ -202,6 +202,30 @@
 }
 @media (prefers-reduced-motion: reduce) { .nx-phone, .nx-chip-f, .nx-phone-in, .nx-msg { animation: none !important; opacity: 1; } }
 
+/* ---- объёмная фигура ---- */
+.nx-gem { --g: 260px; position: relative; width: var(--g); height: var(--g); perspective: 900px; pointer-events: none; }
+.nx-gem-rot { position: absolute; inset: 0; transform-style: preserve-3d; animation: nx-spin 9s ease-in-out infinite alternate; }
+@keyframes nx-spin { from { transform: rotateX(16deg) rotateY(-36deg) rotateZ(-4deg); } to { transform: rotateX(8deg) rotateY(-6deg) rotateZ(3deg); } }
+.nx-gem-rot i { position: absolute; inset: 0; border: calc(var(--g) * .10) solid #6a55ff; border-radius: 36% 36% 36% 9%; box-shadow: inset 0 0 calc(var(--g) * .08) rgba(255, 255, 255, .18); }
+.nx-gem-rot i.front { box-shadow: inset 0 0 calc(var(--g) * .10) rgba(255, 255, 255, .55), 0 0 calc(var(--g) * .22) rgba(91, 140, 255, .55); }
+.nx-gem-rot i.front::after { content: ""; position: absolute; left: 12%; top: 8%; width: 38%; height: 9%; border-radius: 50%; background: rgba(255, 255, 255, .55); filter: blur(5px); transform: rotate(-24deg); }
+.nx-ball { position: absolute; border-radius: 50%; background: radial-gradient(circle at 30% 26%, #fff 0, #b9a8ff 18%, #6a55ff 46%, #14125a 92%); box-shadow: 0 8px 22px rgba(0, 0, 30, .55); animation: nx-orbit 6s ease-in-out infinite; }
+.nx-ball.b1 { width: 15%; height: 15%; right: -4%; top: 6%; }
+.nx-ball.b2 { width: 10%; height: 10%; left: -2%; bottom: 14%; animation-delay: -2s; background: radial-gradient(circle at 30% 26%, #fff 0, #9be8ff 20%, #29c4ff 48%, #0b2a66 92%); }
+.nx-ball.b3 { width: 7%; height: 7%; right: 12%; bottom: -2%; animation-delay: -4s; }
+@keyframes nx-orbit { 50% { transform: translate(8px, -14px); } }
+.nx-gem.big { --g: min(430px, 52vh); position: absolute; z-index: 0; left: 50%; top: 50%; margin: calc(var(--g) / -2) 0 0 calc(var(--g) / -2); opacity: .9; }
+.nx-stage.intro .nx-gem.big { --g: 280px; }
+.nx-gem.corner { --g: 150px; position: absolute; z-index: 0; right: -30px; top: 76px; opacity: .55; display: block; }
+.nx-gem.corner.always { top: 20px; }
+.nx-col, .sl-wrap { position: relative; z-index: 1; }
+@media (min-width: 900px) {
+  .nx-gem.corner { display: none; }
+  .nx-gem.corner.always { display: block; --g: 190px; right: 40px; top: 36px; }
+  .nx-stage.intro .nx-gem.big { --g: min(430px, 52vh); }
+}
+@media (prefers-reduced-motion: reduce) { .nx-gem-rot, .nx-ball { animation: none !important; } }
+
 /* ---- старые экраны (Telegram-шаг, сброс пароля, «Продолжить») в том же стиле ---- */
 .sl-auth.nx-auth .sl-title { font-size: 30px; font-weight: 800; letter-spacing: -.015em; }
 .sl-auth.nx-auth .sl-sub { color: var(--nx-mut); }

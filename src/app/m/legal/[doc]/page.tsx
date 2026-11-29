@@ -6,6 +6,7 @@ import { LEGAL, LEGAL_DOCS, getLegalDoc } from "@/lib/messenger/legal";
 import { CookieSettingsButton } from "@/components/CookieConsent";
 import "@/components/messenger/auth-slasher.css";
 import "@/components/messenger/auth-notify.css";
+import { NxGem } from "@/components/messenger/NotifyParts";
 
 type Props = { params: Promise<{ doc: string }> };
 
@@ -26,6 +27,7 @@ export default async function LegalPage({ params }: Props) {
 
   return (
     <div className="sl-auth nx-auth">
+      <NxGem className="corner always" />
       <div className="nx-col nx-legal">
         <div className="nx-top">
           <Link href="/m" className="nx-back" aria-label="Назад"><ArrowLeft size={18} /></Link>

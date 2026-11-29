@@ -177,8 +177,11 @@ export function NxStage({ intro }: { intro?: boolean }) {
   }, []);
   const next = CHAT[n];
   return (
+    <>
+    {!intro && <NxGem className="corner" />}
     <aside className={`nx-stage ${intro ? "intro" : ""}`} aria-hidden>
       <div className="nx-orb a" /><div className="nx-orb b" />
+      <NxGem className="big" />
       <div className="nx-phone-in">
         <div className="nx-phone">
           <div className="nx-screen">
@@ -200,6 +203,7 @@ export function NxStage({ intro }: { intro?: boolean }) {
       </div>
       {!intro && <p className="nx-stage-cap"><b>MiliGram</b> — общайся спокойно.<br />Твой вход под защитой.</p>}
     </aside>
+    </>
   );
 }
 
@@ -223,6 +227,21 @@ export function IntroScreen({ onCreate, onLogin }: { onCreate: () => void; onLog
         </div>
       </div>
       <NxStage intro />
+    </div>
+  );
+}
+
+/** Объёмная стеклянная «пузырь-чат» фигура: слои с глубиной, медленно поворачивается, рядом летают глянцевые шары. Только CSS, без библиотек. */
+export function NxGem({ className = "" }: { className?: string }) {
+  const N = 14;
+  return (
+    <div className={`nx-gem ${className}`} aria-hidden>
+      <div className="nx-gem-rot">
+        {Array.from({ length: N }).map((_, i) => (
+          <i key={i} className={i === N - 1 ? "front" : ""} style={{ transform: `translateZ(${(i - N / 2) * 4}px)`, borderColor: `hsl(${252 - i * 4} 88% ${34 + i * 2.6}%)` }} />
+        ))}
+      </div>
+      <span className="nx-ball b1" /><span className="nx-ball b2" /><span className="nx-ball b3" />
     </div>
   );
 }

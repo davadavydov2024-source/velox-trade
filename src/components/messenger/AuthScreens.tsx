@@ -9,7 +9,7 @@ import { mApi } from "@/lib/messenger/client";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import "./auth-slasher.css";
 import "./auth-notify.css";
-import { IntroScreen, LegalLinks, NxField, NxStage, NxTop, OtpCells, StrengthBar, fmtTime } from "./NotifyParts";
+import { IntroScreen, LegalLinks, NxField, NxGem, NxStage, NxTop, OtpCells, StrengthBar, fmtTime } from "./NotifyParts";
 
 const authError = (code?: string) =>
   code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found" ? "Неверная почта или пароль"
@@ -18,6 +18,7 @@ const authError = (code?: string) =>
 function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="sl-auth nx-auth">
+      <NxGem className="corner always" />
       <div className="sl-wrap">
         <div className="sl-col">{children}</div>
       </div>
