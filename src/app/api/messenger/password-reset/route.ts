@@ -4,6 +4,7 @@ import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { sendMail } from "@/lib/mailer";
 import { rateLimit, ipKey } from "@/lib/apiRateLimit";
 import { randomCode6, safeEqual } from "@/lib/secureRandom";
+import { passwordResetEmail } from "@/lib/emailTemplates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,15 +69,8 @@ export async function POST(req: NextRequest) {
       if (!existing?.createdAt || Date.now() - existing.createdAt >= COOLDOWN_MS) {
         const code = randomCode6();
         await ref.set({ codeHash: hashCode(code, email), uid: user.uid, createdAt: Date.now(), attempts: 0 });
-        await sendMail(
-          email,
-          `${code} — код для сброса пароля MiliGram`,
-          `<div style="font-family:sans-serif;font-size:15px;line-height:1.6;color:#111;">
-            <p>Твой код для смены пароля в MiliGram:</p>
-            <p style="font-size:28px;font-weight:700;letter-spacing:4px;margin:16px 0;">${code}</p>
-            <p style="color:#666;font-size:13px;">Код действует 10 минут. Если ты не просил(а) сброс пароля — просто игнорируй это письмо, твой пароль не изменится.</p>
-          </div>`
-        );
+        const { subject, html } = passwordResetEmail(code);
+        await sendMail(email, subject, html);
       }
     }
     return NextResponse.json({ ok: true });

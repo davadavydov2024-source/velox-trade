@@ -9,7 +9,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: "Mili Gram",
     applicationName: "Mili Gram",
-    description: "MiliGram — мессенджер Velox Trade",
+    description: "MiliGram — мессенджер",
     manifest: "/api/miligram/manifest",
     robots: { index: false, follow: false },
     icons: {

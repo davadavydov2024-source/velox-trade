@@ -59,7 +59,10 @@ export function IntroCarousel({ onCreate, onLogin }: { onCreate: () => void; onL
   return (
     <div className="nx-col">
       <div className="nx-step">
-        <p className="nx-brand">MiliGram</p>
+        <div className="nx-headbar">
+          <p className="nx-brand">MiliGram</p>
+          <button type="button" className="nx-login-pill" onClick={onLogin}>У меня уже есть аккаунт</button>
+        </div>
         <div
           className="nx-slides"
           onTouchStart={(e) => { startX.current = e.touches[0].clientX; }}
@@ -88,11 +91,10 @@ export function IntroCarousel({ onCreate, onLogin }: { onCreate: () => void; onL
         <div className="nx-dots">
           {SLIDES.map((_, k) => <button key={k} type="button" aria-label={`Слайд ${k + 1}`} onClick={() => go(k)} className={`nx-dot ${k === i ? "on" : ""}`} />)}
         </div>
+        {last && <LegalLinks />}
         {last ? (
           <div className="nx-foot" style={{ paddingTop: 0 }}>
             <button type="button" className="nx-btn nx-btn-primary" onClick={onCreate}>Создать аккаунт</button>
-            <button type="button" className="nx-btn nx-btn-ghost" onClick={onLogin}>У меня уже есть аккаунт</button>
-            <LegalLinks />
           </div>
         ) : (
           <div className="nx-foot" style={{ paddingTop: 0 }}>
