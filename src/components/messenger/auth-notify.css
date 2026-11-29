@@ -316,3 +316,16 @@
 .sl-auth.nx-auth .btn-primary { border: 1px solid rgba(255, 255, 255, .4); border-radius: 20px; background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 52%), var(--nx-grad); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .8), 0 12px 32px rgba(80, 110, 255, .4); }
 .sl-auth.nx-auth .btn-secondary { border-radius: 20px; background: var(--lg-fill); border: 1px solid rgba(255, 255, 255, .22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); }
 @media (prefers-reduced-motion: reduce) { .nx-stepper b { transition: none; } }
+
+/* ======================= 3D-ТЕЛЕФОН ======================= */
+.nx-float { perspective: 1100px; animation: nx-bob 6s ease-in-out 1.2s infinite; }
+@keyframes nx-bob { 50% { transform: translateY(-10px); } }
+.nx-phone { position: relative; transform-style: preserve-3d; background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; animation: none !important; will-change: transform; transform: rotateX(7deg) rotateY(-16deg); }
+.nx-layer { position: absolute; inset: 0; border-radius: 16% / 7.7%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.nx-layer.face { border: 1px solid rgba(255, 255, 255, .45); background: linear-gradient(150deg, rgba(255, 255, 255, .38), rgba(255, 255, 255, .06) 42%, rgba(120, 130, 255, .22)), #161a47; box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .6); }
+.nx-screen { position: absolute; inset: 8px; height: auto; transform: translateZ(11.8px); border-radius: 14% / 6.6%; overflow: hidden; }
+.nx-screen::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(125deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, 0) 38%); }
+.nx-notch { position: absolute; z-index: 2; top: 8px; left: 50%; width: 30%; height: 14px; margin-left: -15%; border-radius: 10px; background: #02030c; }
+.nx-chat-head { padding-top: 28px; }
+.nx-phone-shadow { position: absolute; left: 12%; right: 12%; bottom: -38px; height: 30px; border-radius: 50%; background: rgba(0, 0, 30, .55); filter: blur(16px); z-index: -1; }
+@media (prefers-reduced-motion: reduce) { .nx-float { animation: none; } }

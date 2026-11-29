@@ -180,12 +180,39 @@ export function NxStage({ intro }: { intro?: boolean }) {
     })();
     return () => { stop = true; timers.forEach(clearTimeout); };
   }, []);
+  const phoneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = phoneRef.current;
+    if (!el) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    let tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
+    const t0 = performance.now();
+    const onMove = (e: PointerEvent) => { tx = (e.clientX / window.innerWidth - 0.5) * 2; ty = (e.clientY / window.innerHeight - 0.5) * 2; };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    const frame = () => {
+      raf = requestAnimationFrame(frame);
+      if (document.hidden) return;
+      const t = (performance.now() - t0) / 1000;
+      cx += (tx - cx) * 0.06; cy += (ty - cy) * 0.06;
+      const ry = -16 + Math.sin(t * 0.8) * 7 + cx * 14;
+      const rx = 7 + Math.cos(t * 0.6) * 3 - cy * 9;
+      el.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      if (reduced) cancelAnimationFrame(raf);
+    };
+    frame();
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("pointermove", onMove); };
+  }, []);
   const next = CHAT[n];
   return (
     <aside className={`nx-stage ${intro ? "intro" : ""}`} aria-hidden>
       <div className="nx-phone-in">
-        <div className="nx-phone">
+        <div className="nx-float">
+        <div className="nx-phone" ref={phoneRef}>
+          {Array.from({ length: 9 }).map((_, i) => (
+            <i key={i} className={`nx-layer ${i === 8 ? "face" : ""}`} style={{ transform: `translateZ(${(i - 4) * 2.8}px)`, background: i === 8 ? undefined : `hsl(236 38% ${24 + Math.abs(i - 4) * 5}%)` }} />
+          ))}
           <div className="nx-screen">
+            <span className="nx-notch" />
             <div className="nx-chat-head">
               <span className="nx-ava">А</span>
               <div><b>Алина</b><small>в сети</small></div>
@@ -198,6 +225,8 @@ export function NxStage({ intro }: { intro?: boolean }) {
             <div className="nx-chat-input"><span>Сообщение</span><i /></div>
           </div>
         </div>
+        </div>
+        <div className="nx-phone-shadow" />
         <div className="nx-chip-f c1"><ShieldCheck size={16} /> Двухфакторный вход</div>
         <div className="nx-chip-f c2"><Bell size={16} /> Уведомление о входе</div>
         <div className="nx-chip-f c3"><Lock size={16} /> Шифрование сессии</div>
