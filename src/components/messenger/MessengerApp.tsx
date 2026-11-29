@@ -3,7 +3,6 @@
 import { ghostNow } from "./ghost";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { NavigationBar, NavigationBarItem } from "m3you";
 import { Bell, MessageCircle, MessagesSquare, Settings, Users, X } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import { isPushSupported } from "@/lib/webPush";
@@ -204,14 +203,22 @@ export function MessengerApp() {
         </div>
 
         <MiniPlayer bottom="calc(80px + env(safe-area-inset-bottom) + 8px)" />
-        <NavigationBar className="mx-m3-nav" aria-label="Разделы MiliGram" value={tab} onValueChange={(v) => { setTab(v as Tab); if (v !== "settings") setSettingsPage(undefined); }}>
+        <nav className="mx-lg-nav" aria-label="Разделы MiliGram">
           {tabs.map((t) => {
+            const on = tab === t.id;
             const icon = t.id === "settings"
               ? <span className="w-6 h-6 inline-flex"><Avatar src={account.photoURL} name={account.displayName} seed={me} size={24} /></span>
               : t.icon;
-            return <NavigationBarItem key={t.id} value={t.id} icon={icon} label={t.label} badge={t.id === "chats" && unread > 0 ? (unread > 99 ? "99+" : unread) : undefined} />;
+            const badge = t.id === "chats" && unread > 0 ? (unread > 99 ? "99+" : unread) : undefined;
+            return (
+              <button key={t.id} type="button" className={`mx-lg-tab ${on ? "on" : ""}`} aria-current={on ? "page" : undefined}
+                onClick={() => { setTab(t.id); if (t.id !== "settings") setSettingsPage(undefined); }}>
+                <span className="mx-lg-ico">{icon}{badge !== undefined && <i className="mx-lg-badge">{badge}</i>}</span>
+                <span className="mx-lg-lbl">{t.label}</span>
+              </button>
+            );
           })}
-        </NavigationBar>
+        </nav>
       </aside>
 
       {/* ---- правая панель: чат ---- */}

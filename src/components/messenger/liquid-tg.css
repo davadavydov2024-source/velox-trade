@@ -1,0 +1,115 @@
+/* MiliGram — «жидкое стекло» в духе нового Telegram: плавающая нижняя панель, стеклянные таблетки шапок,
+   вкладки папок-капсула, строки списка без плиток, контурные пузыри, поле ввода с круглыми кнопками.
+   Подключается последним (MxRoot) и перекрывает прежние стили. Акцент берётся из выбранного пользователем (--mx-accent). */
+
+.mx[data-design="tg"] {
+  --lg-fill: linear-gradient(145deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .04) 55%, rgba(255, 255, 255, .09));
+  --lg-border: rgba(255, 255, 255, .16);
+  --lg-edge: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 1px 0 0 rgba(255, 255, 255, .12);
+  --lg-shadow: 0 10px 28px rgba(0, 0, 0, .38);
+  --lg-sel: rgba(0, 0, 0, .42);
+  --lg-bubble-bg: rgba(0, 0, 0, .35);
+  --lg-bubble-line: rgba(255, 255, 255, .88);
+  --mx-sendbg: rgba(255, 255, 255, .10);
+  --mx-sendfg: var(--mx-text);
+}
+.mx[data-design="tg"][data-theme="light"] {
+  --lg-fill: linear-gradient(145deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, .5) 60%, rgba(255, 255, 255, .7));
+  --lg-border: rgba(0, 0, 0, .09);
+  --lg-edge: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(0, 0, 0, .04);
+  --lg-shadow: 0 10px 26px rgba(30, 30, 60, .16);
+  --lg-sel: rgba(0, 0, 0, .07);
+  --lg-bubble-bg: #fff;
+  --lg-bubble-line: rgba(0, 0, 0, .78);
+  --mx-sendbg: rgba(0, 0, 0, .06);
+}
+
+/* ---------- общее стекло ---------- */
+.mx[data-design="tg"] :is(.mx-inbox .mx-pill-btn, .mx-chat-head .mx-pill-btn, .mx-folders, .mx-lg-nav, .mx-composer-field, .mx-lg-round, .mx-roundbtn:not(:has(.mx-rec-halo)) > button:not(.mx-send-pop)) {
+  background: var(--lg-fill) !important;
+  border: 1px solid var(--lg-border) !important;
+  box-shadow: var(--lg-edge), var(--lg-shadow) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+}
+.mx[data-design="tg"] .mx-inbox .mx-pill-btn,
+.mx[data-design="tg"] .mx-chat-head .mx-pill-btn { border-radius: 999px; color: var(--mx-text); }
+.mx[data-design="tg"] .mx-inbox .mx-pill-btn:first-child { color: var(--mx-text); font-weight: 700; }
+.mx[data-design="tg"] .mx-inbox h1 { font-size: 18px; font-weight: 800; letter-spacing: 0; }
+
+/* ---------- вкладки папок: одна капсула ---------- */
+.mx[data-design="tg"] .mx-folders { margin: 4px 16px 10px; padding: 4px; gap: 2px; border-radius: 999px; border-bottom: 1px solid var(--lg-border); }
+.mx[data-design="tg"] .mx-folders .mx-folder-tab {
+  height: 38px; padding: 0 15px; border: 0; border-radius: 999px; font-size: 15px; font-weight: 600;
+  background: transparent; transition: background .25s, box-shadow .25s, color .2s;
+}
+.mx[data-design="tg"] .mx-folders .mx-folder-tab[data-on] {
+  color: var(--mx-text) !important; background: var(--lg-sel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(255, 255, 255, .05), 0 3px 10px rgba(0, 0, 0, .25);
+}
+.mx[data-design="tg"] .mx-folders .mx-folder-tab:not([data-on]):hover { background: color-mix(in srgb, var(--mx-text) 7%, transparent); }
+
+/* ---------- строки списка: без плиток, как в Telegram ---------- */
+.mx[data-design="tg"] .mx-inbox .mx-chat-row {
+  position: relative; margin: 0 !important; padding: 10px 16px !important; min-height: 78px; border-radius: 0 !important; background: transparent;
+}
+.mx[data-design="tg"] .mx-inbox .mx-chat-row::after {
+  display: block !important; content: ""; position: absolute; left: 88px; right: 0; bottom: 0; height: 1px; background: var(--mx-line);
+}
+.mx[data-design="tg"] .mx-inbox .mx-chat-row[data-current] { background: color-mix(in srgb, var(--mx-text) 9%, transparent); }
+.mx[data-design="tg"] .mx-inbox .mx-chat-row[data-current] .mx-chat-name { color: var(--mx-text); }
+.mx[data-design="tg"] .mx-inbox .mx-chat-row.sel { background: color-mix(in srgb, var(--mx-accent) 16%, transparent) !important; }
+.mx[data-design="tg"] .mx-chat-name { font-weight: 700; font-size: 17px; letter-spacing: 0; }
+.mx[data-design="tg"] .mx-badge { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; font-weight: 700; font-size: 12.5px; }
+.mx[data-design="tg"] .mx-badge.muted { background: color-mix(in srgb, var(--mx-muted) 55%, var(--mx-bg)); color: #fff; }
+
+/* ---------- нижняя панель: плавающая стеклянная капсула ---------- */
+.mx[data-design="tg"] .mx-lg-nav {
+  position: absolute; z-index: 40; left: 14px; right: 14px; bottom: calc(10px + env(safe-area-inset-bottom));
+  display: flex; align-items: stretch; gap: 4px; padding: 5px; border-radius: 34px;
+}
+.mx[data-design="tg"] .mx-lg-tab {
+  position: relative; flex: 1; min-width: 0; height: 58px; border-radius: 29px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: var(--mx-muted); font-size: 11.5px; font-weight: 600; transition: background .25s, color .2s, transform .15s;
+}
+.mx[data-design="tg"] .mx-lg-tab:active { transform: scale(.96); }
+.mx[data-design="tg"] .mx-lg-tab.on {
+  color: var(--mx-text); background: var(--lg-sel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(255, 255, 255, .05), 0 3px 10px rgba(0, 0, 0, .28);
+}
+.mx[data-design="tg"] .mx-lg-tab.on .mx-lg-ico { color: var(--mx-accent); }
+.mx[data-design="tg"] .mx-lg-ico { position: relative; display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; }
+.mx[data-design="tg"] .mx-lg-badge {
+  position: absolute; top: -7px; right: -14px; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 11px; font-style: normal;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 700; color: #fff; background: #ff3b30;
+  box-shadow: 0 2px 8px rgba(255, 59, 48, .5);
+}
+
+/* ---------- шапка чата: плавающие таблетки ---------- */
+.mx[data-design="tg"] .mx-chat-head.mx-chat-head-tg { background: transparent !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.mx[data-design="tg"] .mx-chat-head .mx-pill-btn.flex-1 { min-height: 48px; }
+
+/* ---------- пузыри: контур, как на скриншоте ---------- */
+.mx[data-design="tg"] .mx-bubble:not(.media):not(.round) {
+  background: var(--lg-bubble-bg) !important; color: var(--mx-text) !important;
+  border: 1.5px solid var(--lg-bubble-line); border-radius: 22px; padding: 8px 14px 7px;
+  box-shadow: none !important;
+}
+.mx[data-design="tg"] .mx-bubble.out:not(.media):not(.round) { background: color-mix(in srgb, var(--mx-accent) 12%, var(--lg-bubble-bg)) !important; }
+.mx[data-design="tg"] .mx-bubble.in.tail:not(.media):not(.round) { border-bottom-left-radius: 7px; }
+.mx[data-design="tg"] .mx-bubble.out.tail:not(.media):not(.round) { border-bottom-right-radius: 7px; }
+.mx[data-design="tg"] .mx-bubble:not(.media):not(.round) .mx-meta { color: var(--mx-muted) !important; opacity: 1; }
+.mx[data-design="tg"] .mx-bubble.media { border-radius: 22px; }
+.mx[data-design="tg"] .mx-bubble .mx-quote { background: color-mix(in srgb, var(--mx-text) 9%, transparent); }
+
+/* ---------- поле ввода: скрепка слева, капсула, круглый микрофон/отправка ---------- */
+.mx[data-design="tg"] .mx-lg-round { width: 50px; height: 50px; border-radius: 50%; color: var(--mx-text); transition: transform .15s; }
+.mx[data-design="tg"] .mx-lg-round:active { transform: scale(.92); }
+.mx[data-design="tg"] .mx-composer-field { border-radius: 999px !important; min-height: 50px; }
+.mx[data-design="tg"] .mx-roundbtn:not(:has(.mx-rec-halo)) > button:not(.mx-send-pop) { width: 50px; height: 50px; border-radius: 50%; }
+.mx[data-design="tg"] .mx-send-pop {
+  width: 50px; height: 50px; color: #fff !important; border: 1px solid rgba(255, 255, 255, .4);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .36), rgba(255, 255, 255, 0) 52%), var(--mx-accent) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .7), 0 8px 22px color-mix(in srgb, var(--mx-accent) 50%, transparent) !important;
+}
+@media (prefers-reduced-motion: reduce) { .mx[data-design="tg"] :is(.mx-lg-tab, .mx-lg-round, .mx-folder-tab) { transition: none; } }

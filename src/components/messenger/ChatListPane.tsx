@@ -320,7 +320,7 @@ export function ChatListPane({
           <>
             {/* папки: вкладки сверху с акцентной линией, как в Telegram */}
             {folders.length > 0 && (
-              <div className="flex overflow-x-auto mx-noscrollbar px-2" style={{ borderBottom: "1px solid var(--mx-line)" }}>
+              <div className="mx-folders flex overflow-x-auto mx-noscrollbar">
                 {[{ id: "all", name: "Все", emoji: "" } as MFolder, ...folders].map((f) => {
                   const on = f.id === folderId;
                   const count = f.id === "all" ? unreadByFolder(null) : unreadByFolder(f);
@@ -328,7 +328,6 @@ export function ChatListPane({
                     <button key={f.id} onClick={() => setFolderId(f.id)} className="mx-folder-tab relative shrink-0 px-3.5 h-11 text-[15px] font-semibold whitespace-nowrap flex items-center gap-1.5" data-on={on ? "" : undefined} style={{ color: on ? "var(--mx-text)" : "var(--mx-muted)" }}>
                       {f.emoji} {f.name}
                       {count > 0 && <span className="mx-badge" style={{ minWidth: 18, height: 18, fontSize: 11, background: on ? "var(--mx-accent)" : "var(--mx-muted)", color: "#fff" }}>{count}</span>}
-                      {on && <span className="absolute left-2 right-2 bottom-[-1px] h-[2px] rounded-full" style={{ background: "var(--mx-accent)" }} />}
                     </button>
                   );
                 })}

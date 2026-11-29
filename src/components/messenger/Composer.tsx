@@ -394,6 +394,7 @@ export function Composer({
                 {cmdOpen ? <X size={19} /> : <LayoutGrid size={19} />}<span>Меню</span>
               </button>
             )}
+            <button onClick={() => setAttachOpen(true)} className="mx-lg-round shrink-0 flex items-center justify-center" aria-label="Прикрепить"><Paperclip size={22} /></button>
             <div className="mx-composer-field mx-pillfield flex-1 flex items-end pl-1 pr-1" style={{ background: "var(--mx-surface)", border: "1px solid var(--mx-line)" }}>
               <button onClick={() => setEmojiOpen((v) => !v)} className="w-11 h-[50px] flex items-center justify-center mx-muted shrink-0" aria-label="Эмодзи">
                 {emojiOpen ? <Keyboard size={23} /> : <Smile size={23} />}
@@ -416,9 +417,6 @@ export function Composer({
                 enterKeyHint="enter"
               />
               {!editing && <button onClick={() => setQuickOpen(true)} className="w-9 h-[50px] flex items-center justify-center mx-muted shrink-0" aria-label="Быстрые ответы"><Zap size={20} /></button>}
-              <button onClick={() => setAttachOpen(true)} className="w-11 h-[50px] flex items-center justify-center mx-muted shrink-0" aria-label="Прикрепить">
-                <Paperclip size={22} />
-              </button>
             </div>
           </>
         )}
