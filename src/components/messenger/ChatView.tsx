@@ -6,7 +6,7 @@ import { useMxPrefs } from "./prefs";
 import { StickerPackSheet } from "./StickersUI";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Archive, BellOff, Phone, ChevronDown, Search, ChevronLeft, Copy, CornerUpLeft, Forward, Info, MoreVertical, Pencil, Pin, PinOff, Trash2, X, CheckSquare, Bell, LogOut, Bookmark, Gift,
+  Archive, BellOff, Phone, Video, ChevronDown, Search, ChevronLeft, Copy, CornerUpLeft, Forward, Info, MoreVertical, Pencil, Pin, PinOff, Trash2, X, CheckSquare, Bell, LogOut, Bookmark, Gift,
 } from "lucide-react";
 import { GiftShopSheet } from "./Gifts";
 import { useToast } from "@/lib/toastContext";
@@ -670,7 +670,10 @@ export function ChatView({
               <Avatar src={photo} name={title} seed={chat.type === "dm" ? peerUid(chat, me) : chat.id} size={44} online={online}>{saved ? "🔖" : undefined}</Avatar>
             </button>
             {canCall && (
+              <>
+              <button onClick={() => call.start(chat.id, true)} disabled={call.busy} className="mx-pill-btn w-11 h-11 shrink-0 disabled:opacity-50" aria-label="Видеозвонок"><Video size={20} /></button>
               <button onClick={() => call.start(chat.id)} disabled={call.busy} className="mx-pill-btn w-11 h-11 shrink-0 disabled:opacity-50" aria-label="Позвонить"><Phone size={20} /></button>
+              </>
             )}
             <button onClick={() => setHeaderMenu(true)} className="mx-pill-btn w-11 h-11 shrink-0" aria-label="Меню"><MoreVertical size={21} /></button>
           </div>

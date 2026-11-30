@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 const RING_MS = 60_000; // столько звонок считается «звонящим»
 const BEAT_MS = 60_000; // столько активный звонок считается живым после последнего «я на линии»
-const MAX_SDP = 24_000;
+const MAX_SDP = 64_000; // видео-SDP заметно больше голосового
 
 const isLive = (c: ChatCall | undefined, now: number): boolean => {
   if (!c) return false;
@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
   // ---- позвонить ----
   if (action === "start") {
     const offer = b.offer;
+    const video = b.video === true;
     if (typeof offer !== "string" || !offer.startsWith("v=0") || offer.length > MAX_SDP) return fail("Некорректный запрос звонка");
     if (!(await rateLimit(`call_start_${me.uid}`, 12, 60_000))) return fail("Слишком много звонков подряд. Подожди минуту.", 429);
     const peerSnap = await db.collection("messengerAccounts").doc(peerUid).get();
@@ -68,13 +69,13 @@ export async function POST(req: NextRequest) {
     const res = await db.runTransaction(async (tx) => {
       const cur = callOf((await tx.get(chatRef)).data());
       if (isLive(cur, now)) return "busy" as const;
-      const call: ChatCall = { id: callId, from: me.uid, to: peerUid, status: "ringing", startedAt: now, offer };
+      const call: ChatCall = { id: callId, from: me.uid, to: peerUid, status: "ringing", startedAt: now, offer, ...(video ? { video: true } : {}) };
       tx.update(chatRef, { call });
       return "ok" as const;
     });
     if (res === "busy") return fail("Линия занята: в этом чате уже идёт звонок", 409);
 
-    await sendWebPush(peerUid, { title: "📞 Входящий звонок", body: `${me.account.displayName} звонит вам`, url: `/m/app?chat=${chat.id}` }, "messages");
+    await sendWebPush(peerUid, { title: video ? "📹 Входящий видеозвонок" : "📞 Входящий звонок", body: video ? `${me.account.displayName} звонит вам по видео` : `${me.account.displayName} звонит вам`, url: `/m/app?chat=${chat.id}` }, "messages");
     return NextResponse.json({ ok: true, callId });
   }
 
@@ -124,23 +125,26 @@ export async function POST(req: NextRequest) {
     try {
       const callerSnap = await db.collection("messengerAccounts").doc(done.call.from).get();
       const caller = { uid: done.call.from, account: callerSnap.data() as MessengerAccount };
+      const v = done.call.video === true;
+      const ic = v ? "📹" : "📞";
+      const nn = v ? "Видеозвонок" : "Звонок";
       const text =
-        done.reason === "hangup" ? `📞 Звонок · ${fmt(done.duration ?? 0)}`
-        : done.reason === "failed" ? `📞 Звонок прервался${done.duration ? ` · ${fmt(done.duration)}` : ""}`
-        : done.reason === "declined" ? "📞 Звонок отклонён"
-        : done.reason === "busy" ? "📞 Абонент занят"
-        : done.reason === "cancelled" ? "📞 Отменённый звонок"
-        : "📞 Пропущенный звонок";
+        done.reason === "hangup" ? `${ic} ${nn} · ${fmt(done.duration ?? 0)}`
+        : done.reason === "failed" ? `${ic} ${nn} прервался${done.duration ? ` · ${fmt(done.duration)}` : ""}`
+        : done.reason === "declined" ? `${ic} ${nn} отклонён`
+        : done.reason === "busy" ? `${ic} Абонент занят`
+        : done.reason === "cancelled" ? `${ic} Отменённый ${v ? "видеозвонок" : "звонок"}`
+        : `${ic} Пропущенный ${v ? "видеозвонок" : "звонок"}`;
       await postMessage({
         chat, sender: caller, kind: "system", text, silent: true,
-        extra: { call: { from: done.call.from, reason: done.reason, ...(done.duration !== undefined ? { duration: Math.round(done.duration) } : {}) } },
+        extra: { call: { from: done.call.from, ...(v ? { video: true } : {}), reason: done.reason, ...(done.duration !== undefined ? { duration: Math.round(done.duration) } : {}) } },
       });
       // postMessage считает системную запись непрочитанной у собеседника — для состоявшихся/отклонённых звонков это лишнее
       if (done.reason !== "missed" && done.reason !== "cancelled") {
         await db.collection("messengerUserChats").doc(done.call.to).collection("chats").doc(chat.id).set({ unread: FieldValue.increment(-1) }, { merge: true });
       }
       if (done.reason === "missed" || done.reason === "cancelled") {
-        await sendWebPush(done.call.to, { title: "📞 Пропущенный звонок", body: `${caller.account?.displayName ?? "Собеседник"} звонил(а) вам`, url: `/m/app?chat=${chat.id}` }, "messages");
+        await sendWebPush(done.call.to, { title: v ? "📹 Пропущенный видеозвонок" : "📞 Пропущенный звонок", body: `${caller.account?.displayName ?? "Собеседник"} звонил(а) вам`, url: `/m/app?chat=${chat.id}` }, "messages");
       }
     } catch (err) {
       console.error("call log error:", err);

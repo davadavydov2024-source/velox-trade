@@ -6,6 +6,7 @@ export interface ChatCall {
   id: string;
   from: string; // кто звонит
   to: string;
+  video?: boolean; // видеозвонок
   status: "ringing" | "active" | "ended";
   startedAt: number;
   answeredAt?: number;
@@ -19,6 +20,7 @@ export interface ChatCall {
 /** Запись о звонке в ленте (сообщение kind: "system"). */
 export interface CallLogInfo {
   from: string;
+  video?: boolean;
   reason: NonNullable<ChatCall["endReason"]>;
   duration?: number;
 }

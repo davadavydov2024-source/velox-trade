@@ -2,7 +2,7 @@
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Lock, MessageCircle, Mic, MicOff, Phone, PhoneOff } from "lucide-react";
+import { ChevronDown, Lock, MessageCircle, Mic, MicOff, Phone, PhoneOff, SwitchCamera, Video, VideoOff } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { getDeviceId } from "@/lib/messenger/client";
 import { useToast } from "@/lib/toastContext";
@@ -34,6 +34,10 @@ interface View {
   since: number | null; // когда разговор реально начался
   weak: boolean; // связь пропала, пытаемся восстановить
   note: string; // подпись на экране «звонок завершён»
+  video: boolean; // видеозвонок
+  camOff: boolean; // моя камера выключена
+  peerCamOff: boolean; // камера собеседника выключена
+  facing: "user" | "environment"; // какая камера включена
 }
 
 interface CallApi {
@@ -41,7 +45,7 @@ interface CallApi {
   available: boolean;
   /** Сейчас уже идёт звонок/вызов. */
   busy: boolean;
-  start: (chatId: string) => void;
+  start: (chatId: string, video?: boolean) => void;
 }
 
 const Ctx = createContext<CallApi>({ available: false, busy: false, start: () => {} });
@@ -150,6 +154,16 @@ const micMessage = (e: any) => {
   return "Не удалось включить микрофон.";
 };
 
+const camMessage = (e: any) => {
+  const n = e?.name;
+  if (n === "NotAllowedError" || n === "SecurityError") return "Нет доступа к камере. Разреши её в настройках браузера.";
+  if (n === "NotFoundError") return "Камера не найдена.";
+  if (n === "NotReadableError") return "Камера занята другим приложением.";
+  return "Не удалось включить камеру.";
+};
+
+const VIDEO_CONSTRAINTS = (facing: "user" | "environment"): MediaTrackConstraints => ({ facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } });
+
 export function CallProvider({ me, chats, onOpenChat, children }: { me: string; chats: MChat[]; onOpenChat: (chatId: string) => void; children: ReactNode }) {
   const { toast } = useToast();
   const music = useMusic();
@@ -169,6 +183,10 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
   const tones = useMemo(() => new Tones(), []);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const [fpCode, setFpCode] = useState("");
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [, bump] = useState(0);
+  const dcRef = useRef<RTCDataChannel | null>(null);
   // код защиты звонка: считается из отпечатков обеих сторон, когда соединение установлено
   useEffect(() => {
     if (view?.phase !== "connected") { setFpCode(""); return; }
@@ -212,6 +230,10 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     if (audioRef.current) audioRef.current.srcObject = null;
+    try { dcRef.current?.close(); } catch {}
+    dcRef.current = null;
+    setLocalStream(null);
+    setRemoteStream(null);
     answerSet.current = false;
   }, [tones]);
 
@@ -256,23 +278,58 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
   const pauseMusic = () => { const m = musicRef.current; if (m.playing) m.toggle(); };
 
   /** Создаёт соединение: микрофон, ICE-серверы с сервера, обработчики состояния. */
-  const setup = async (): Promise<RTCPeerConnection> => {
-    const [stream, ice] = await Promise.all([
-      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }).catch((e) => { throw Object.assign(new Error(micMessage(e)), { mic: true }); }),
-      mApi<{ iceServers: RTCIceServer[] }>("call"),
-    ]);
+  const sendCamState = (cam: boolean) => {
+    try { if (dcRef.current?.readyState === "open") dcRef.current.send(JSON.stringify({ cam })); } catch {}
+  };
+
+  /** Создаёт соединение: микрофон (и камера для видео), ICE-серверы с сервера, обработчики состояния. */
+  const setup = async (video: boolean, withCam: boolean): Promise<RTCPeerConnection> => {
+    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const getMedia = async (): Promise<MediaStream> => {
+      if (video && withCam) {
+        try {
+          return await navigator.mediaDevices.getUserMedia({ audio, video: VIDEO_CONSTRAINTS("user") });
+        } catch (e: any) {
+          // камера недоступна — не рвём звонок, продолжаем без своего видео (чужое видео всё равно получим)
+          const micOnly = await navigator.mediaDevices.getUserMedia({ audio, video: false }).catch((e2) => { throw Object.assign(new Error(micMessage(e2)), { mic: true }); });
+          toast("error", `${camMessage(e)} Звонок продолжится без вашего видео.`);
+          return micOnly;
+        }
+      }
+      return navigator.mediaDevices.getUserMedia({ audio, video: false }).catch((e) => { throw Object.assign(new Error(micMessage(e)), { mic: true }); });
+    };
+    const [stream, ice] = await Promise.all([getMedia(), mApi<{ iceServers: RTCIceServer[] }>("call")]);
     if (abortRef.current) { stream.getTracks().forEach((t) => t.stop()); throw Object.assign(new Error("aborted"), { aborted: true }); }
     tokenRef.current = (await auth.currentUser?.getIdToken().catch(() => null)) ?? null;
     streamRef.current = stream;
+    setLocalStream(stream);
+    const hasCam = stream.getVideoTracks().length > 0;
+    patch({ camOff: video && !hasCam });
     if (viewRef.current?.muted) stream.getAudioTracks().forEach((t) => (t.enabled = false));
     const pc = new RTCPeerConnection({ iceServers: ice.iceServers, bundlePolicy: "max-bundle" });
     pcRef.current = pc;
     stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+    if (video && !hasCam) pc.addTransceiver("video", { direction: "recvonly" });
+    if (video) {
+      try {
+        const dc = pc.createDataChannel("state", { negotiated: true, id: 0 });
+        dcRef.current = dc;
+        dc.onopen = () => sendCamState(hasCam && !viewRef.current?.camOff);
+        dc.onmessage = (e) => {
+          try { const m = JSON.parse(String(e.data)); if (typeof m.cam === "boolean") patch({ peerCamOff: !m.cam }); } catch {}
+        };
+      } catch {}
+    }
     pc.ontrack = (e) => {
-      const a = audioRef.current;
-      if (!a) return;
-      a.srcObject = e.streams[0] ?? new MediaStream([e.track]);
-      a.play().catch(() => {});
+      const st = e.streams[0] ?? new MediaStream([e.track]);
+      if (e.track.kind === "audio") {
+        const a = audioRef.current;
+        if (a) { a.srcObject = st; a.play().catch(() => {}); }
+      }
+      setRemoteStream(st);
+      bump((n) => n + 1);
+      e.track.addEventListener("mute", () => bump((n) => n + 1));
+      e.track.addEventListener("unmute", () => bump((n) => n + 1));
     };
     pc.addEventListener("iceconnectionstatechange", () => {
       if (pcRef.current !== pc) return;
@@ -284,6 +341,7 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
           tones.stop();
           patch({ phase: "connected", since: Date.now(), weak: false });
           startBeat();
+          sendCamState(hasCam && !viewRef.current?.camOff);
         } else patch({ weak: false });
       } else if (s === "disconnected") {
         patch({ weak: true });
@@ -300,7 +358,7 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
   };
 
   // ---- исходящий ----
-  const start = useCallback(async (chatId: string) => {
+  const start = useCallback(async (chatId: string, video = false) => {
     if (viewRef.current) return;
     if (!available) { toast("error", "Этот браузер не поддерживает звонки."); return; }
     const chat = chatsRef.current.find((c) => c.id === chatId);
@@ -308,16 +366,16 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
     if (!chat || !peer) return;
     abortRef.current = false;
     answerSet.current = false;
-    setView({ phase: "calling", chatId, peerUid: peer, callId: null, dir: "out", muted: false, minimized: false, since: null, weak: false, note: "" });
+    setView({ phase: "calling", chatId, peerUid: peer, callId: null, dir: "out", muted: false, minimized: false, since: null, weak: false, note: "", video, camOff: false, peerCamOff: false, facing: "user" });
     pauseMusic();
     tones.back(); // тоны запускаем сразу — это ещё внутри жеста нажатия, поэтому звук не заблокируют
     try {
-      const pc = await setup();
+      const pc = await setup(video, true);
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await gatherComplete(pc);
       if (abortRef.current) throw Object.assign(new Error("aborted"), { aborted: true });
-      const res = await mApi<{ callId: string }>("call", { action: "start", chatId, offer: pc.localDescription!.sdp });
+      const res = await mApi<{ callId: string }>("call", { action: "start", chatId, offer: pc.localDescription!.sdp, ...(video ? { video: true } : {}) });
       patch({ callId: res.callId });
       if (abortRef.current) { mApi("call", { action: "end", chatId, callId: res.callId, reason: "cancelled" }).catch(() => {}); return; } // нажали «отбой», пока звонок готовился
       timers.current.ring = setTimeout(() => {
@@ -336,13 +394,13 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
   const onIncoming = (chat: MChat, callId: string, from: string) => {
     abortRef.current = false;
     answerSet.current = false;
-    setView({ phase: "incoming", chatId: chat.id, peerUid: from, callId, dir: "in", muted: false, minimized: false, since: null, weak: false, note: "" });
+    setView({ phase: "incoming", chatId: chat.id, peerUid: from, callId, dir: "in", muted: false, minimized: false, since: null, weak: false, note: "", video: callOf(chat)?.video === true, camOff: false, peerCamOff: false, facing: "user" });
     tones.ring();
     clearTimeout(timers.current.ring);
     timers.current.ring = setTimeout(() => { if (viewRef.current?.phase === "incoming" && viewRef.current.callId === callId) finish("", { silent: true }); }, RING_IN_MS);
   };
 
-  const accept = useCallback(async () => {
+  const accept = useCallback(async (withCam: boolean = true) => {
     const v = viewRef.current;
     if (!v || v.phase !== "incoming" || !v.callId) return;
     const call = callOf(chatsRef.current.find((c) => c.id === v.chatId));
@@ -353,7 +411,7 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
     pauseMusic();
     abortRef.current = false;
     try {
-      const pc = await setup();
+      const pc = await setup(call.video === true, withCam);
       await pc.setRemoteDescription({ type: "offer", sdp: call.offer });
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
@@ -384,6 +442,38 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
     const muted = !v.muted;
     streamRef.current?.getAudioTracks().forEach((t) => (t.enabled = !muted));
     patch({ muted });
+  };
+
+  const toggleCam = () => {
+    const v = viewRef.current;
+    const tracks = streamRef.current?.getVideoTracks() ?? [];
+    if (!v) return;
+    if (!tracks.length) { toast("error", "Камера недоступна в этом звонке"); return; }
+    const camOff = !v.camOff;
+    tracks.forEach((t) => (t.enabled = !camOff));
+    patch({ camOff });
+    sendCamState(!camOff);
+  };
+
+  const flipCamera = async () => {
+    const v = viewRef.current;
+    const st = streamRef.current;
+    const pc = pcRef.current;
+    const sender = pc?.getSenders().find((x) => x.track?.kind === "video");
+    if (!v || !st || !pc || !sender) { toast("error", "Камера недоступна в этом звонке"); return; }
+    const next = v.facing === "user" ? "environment" : "user";
+    try {
+      const ns = await navigator.mediaDevices.getUserMedia({ video: VIDEO_CONSTRAINTS(next), audio: false });
+      const track = ns.getVideoTracks()[0];
+      track.enabled = !v.camOff;
+      await sender.replaceTrack(track);
+      st.getVideoTracks().forEach((t) => { st.removeTrack(t); t.stop(); });
+      st.addTrack(track);
+      setLocalStream(new MediaStream(st.getTracks()));
+      patch({ facing: next });
+    } catch (e: any) {
+      toast("error", "Не удалось переключить камеру");
+    }
   };
 
   // ---- состояние звонка приходит вместе с чатами ----
@@ -459,6 +549,10 @@ export function CallProvider({ me, chats, onOpenChat, children }: { me: string; 
             onAccept={accept}
             onHangup={hangup}
             onMute={toggleMute}
+            onCam={toggleCam}
+            onFlip={flipCamera}
+            local={localStream}
+            remote={remoteStream}
             onMinimize={() => patch({ minimized: true })}
             onChat={() => { patch({ minimized: true }); onOpenChat(view.chatId); }}
           />
@@ -503,7 +597,7 @@ const CALL_CSS = `
 `;
 
 function statusText(v: View, now: number): string {
-  if (v.phase === "incoming") return "Входящий звонок";
+  if (v.phase === "incoming") return v.video ? "Входящий видеозвонок" : "Входящий звонок";
   if (v.phase === "calling") return "Вызываем…";
   if (v.phase === "connecting") return "Соединение…";
   if (v.phase === "ended") return v.note;
@@ -511,63 +605,114 @@ function statusText(v: View, now: number): string {
   return v.weak ? `${t} · плохая связь` : t;
 }
 
-function CallScreen({ view, now, name, photo, code, onAccept, onHangup, onMute, onMinimize, onChat }: {
+function VideoEl({ stream, mirror, className }: { stream: MediaStream | null; mirror?: boolean; className?: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.srcObject !== stream) el.srcObject = stream;
+    if (stream) el.play().catch(() => {});
+  }, [stream]);
+  return <video ref={ref} autoPlay playsInline muted className={className} style={mirror ? { transform: "scaleX(-1)" } : undefined} />;
+}
+
+function CallScreen({ view, now, name, photo, code, local, remote, onAccept, onHangup, onMute, onCam, onFlip, onMinimize, onChat }: {
   code?: string;
   view: View; now: number; name: string; photo: string | null;
-  onAccept: () => void; onHangup: () => void; onMute: () => void; onMinimize: () => void; onChat: () => void;
+  local: MediaStream | null; remote: MediaStream | null;
+  onAccept: (withCam: boolean) => void; onHangup: () => void; onMute: () => void; onCam: () => void; onFlip: () => void; onMinimize: () => void; onChat: () => void;
 }) {
   const pulsing = view.phase === "incoming" || view.phase === "calling" || view.phase === "connecting";
   const ended = view.phase === "ended";
   const live = view.phase === "connected";
   const size = 164;
+  const isVideo = view.video;
+  const remoteVideo = isVideo && live && !view.peerCamOff && !!remote?.getVideoTracks().some((t) => t.readyState === "live" && !t.muted);
+  const localHasVideo = !!local?.getVideoTracks().length;
+  const showLocalBg = isVideo && !remoteVideo && !ended && view.phase !== "incoming" && localHasVideo && !view.camOff;
+  const mirror = view.facing === "user";
+  const btn = isVideo ? { width: 56, height: 56 } : undefined;
   return (
-    <div className="mx-call absolute inset-0 flex flex-col items-center text-white overflow-hidden" style={{ zIndex: 125, background: "#0b0b10" }} role="dialog" aria-label="Звонок">
+    <div className="mx-call absolute inset-0 flex flex-col items-center text-white overflow-hidden" style={{ zIndex: 125, background: "#0b0b10" }} role="dialog" aria-label={isVideo ? "Видеозвонок" : "Звонок"}>
       <style>{CALL_CSS}</style>
-      {photo && <img src={photo} alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover" style={{ filter: "blur(50px) brightness(0.45) saturate(1.4)", transform: "scale(1.4)" }} />}
-      <div className="absolute inset-0" style={{ background: photo ? "linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.55) 100%)" : "radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--mx-accent) 55%, #0b0b10) 0%, #0b0b10 72%)" }} />
+      {remoteVideo ? (
+        <VideoEl stream={remote} className="absolute inset-0 w-full h-full object-cover" />
+      ) : showLocalBg ? (
+        <VideoEl stream={local} mirror={mirror} className="absolute inset-0 w-full h-full object-cover" />
+      ) : photo ? (
+        <img src={photo} alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover" style={{ filter: "blur(50px) brightness(0.45) saturate(1.4)", transform: "scale(1.4)" }} />
+      ) : null}
+      <div className="absolute inset-0" style={{ background: remoteVideo ? "linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.6) 100%)" : showLocalBg ? "linear-gradient(180deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.6) 100%)" : photo ? "linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.55) 100%)" : "radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--mx-accent) 55%, #0b0b10) 0%, #0b0b10 72%)" }} />
 
       <div className="relative w-full flex items-center justify-between px-3" style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}>
         {view.phase === "incoming" || ended ? <span className="w-11" /> : (
           <button onClick={onMinimize} className="mx-call-btn mx-call-glass" style={{ width: 44, height: 44 }} aria-label="Свернуть"><ChevronDown size={24} /></button>
         )}
-        <span className="mx-call-glass inline-flex items-center gap-1.5 rounded-full px-3 h-8 text-[12.5px] tracking-wide"><Lock size={13} /> MiliGram · голосовой звонок</span>
-        <span className="w-11" />
+        <span className="mx-call-glass inline-flex items-center gap-1.5 rounded-full px-3 h-8 text-[12.5px] tracking-wide max-w-[62%] truncate">
+          <Lock size={13} className="shrink-0" />
+          {remoteVideo ? <span className="truncate tabular-nums">{name} · {statusText(view, now)}</span> : <span className="truncate">MiliGram · {isVideo ? "видеозвонок" : "голосовой звонок"}</span>}
+        </span>
+        {isVideo && !ended && view.phase !== "incoming" ? (
+          <button onClick={onChat} className="mx-call-btn mx-call-glass" style={{ width: 44, height: 44 }} aria-label="Открыть чат"><MessageCircle size={20} /></button>
+        ) : <span className="w-11" />}
       </div>
 
+      {isVideo && localHasVideo && !view.camOff && remoteVideo && (
+        <div className="absolute right-3 overflow-hidden rounded-2xl" style={{ top: "calc(env(safe-area-inset-top) + 64px)", width: 104, height: 148, zIndex: 3, border: "1px solid rgba(255,255,255,0.25)", boxShadow: "0 8px 26px rgba(0,0,0,0.5)" }}>
+          <VideoEl stream={local} mirror={mirror} className="w-full h-full object-cover" />
+        </div>
+      )}
+
       <div className="relative flex-1 flex flex-col items-center justify-center gap-6 px-6 min-h-0 w-full">
-        <div className="mx-call-avatar" style={{ width: size, height: size }}>
-          {pulsing && <><span className="r" /><span className="r" /><span className="r" /></>}
-          <div className="mx-call-halo relative" style={{ width: size, height: size, boxShadow: "0 22px 60px rgba(0,0,0,0.55)" }}>
-            <div className="rounded-full overflow-hidden w-full h-full"><Avatar src={photo} name={name} seed={view.peerUid} size={size - 10} /></div>
-          </div>
-        </div>
-        <div className="text-center max-w-full flex flex-col items-center gap-2">
-          <p className="text-[30px] font-bold leading-tight truncate max-w-full" style={{ letterSpacing: "-0.01em" }}>{name}</p>
-          {live ? (
-            <p className="text-[19px] font-medium tabular-nums" style={{ color: view.weak ? "#ffb74d" : "rgba(255,255,255,0.92)" }}>{statusText(view, now)}</p>
-          ) : (
-            <p className="mx-call-glass inline-flex items-center gap-2 rounded-full px-3.5 h-8 text-[14.5px]" style={{ color: ended ? "rgba(255,255,255,0.9)" : undefined }}>
-              {pulsing && <span className="mx-call-dot" />}{statusText(view, now)}
-            </p>
-          )}
-          {live && code && <p className="mx-call-glass inline-flex items-center gap-2 rounded-full px-3.5 h-8 text-[13px]" title="Сверьте эти символы с собеседником: если они совпадают, разговор никто не подменяет"><Lock size={12} /> Код защиты <span style={{ letterSpacing: 2 }}>{code}</span></p>}
-          {live && <span className={`mx-call-wave${view.muted ? " off" : ""}`} style={{ color: view.weak ? "#ffb74d" : "#5be29a" }} aria-hidden><i /><i /><i /><i /><i /></span>}
-        </div>
+        {!remoteVideo && (
+          <>
+            <div className="mx-call-avatar" style={{ width: size, height: size }}>
+              {pulsing && <><span className="r" /><span className="r" /><span className="r" /></>}
+              <div className="mx-call-halo relative" style={{ width: size, height: size, boxShadow: "0 22px 60px rgba(0,0,0,0.55)" }}>
+                <div className="rounded-full overflow-hidden w-full h-full"><Avatar src={photo} name={name} seed={view.peerUid} size={size - 10} /></div>
+              </div>
+            </div>
+            <div className="text-center max-w-full flex flex-col items-center gap-2">
+              <p className="text-[30px] font-bold leading-tight truncate max-w-full" style={{ letterSpacing: "-0.01em" }}>{name}</p>
+              {live ? (
+                <p className="text-[19px] font-medium tabular-nums" style={{ color: view.weak ? "#ffb74d" : "rgba(255,255,255,0.92)" }}>{statusText(view, now)}</p>
+              ) : (
+                <p className="mx-call-glass inline-flex items-center gap-2 rounded-full px-3.5 h-8 text-[14.5px]" style={{ color: ended ? "rgba(255,255,255,0.9)" : undefined }}>
+                  {pulsing && <span className="mx-call-dot" />}{statusText(view, now)}
+                </p>
+              )}
+              {isVideo && live && view.peerCamOff && <p className="text-[13px] opacity-80">Собеседник выключил камеру</p>}
+              {live && code && <p className="mx-call-glass inline-flex items-center gap-2 rounded-full px-3.5 h-8 text-[13px]" title="Сверьте эти символы с собеседником: если они совпадают, разговор никто не подслушивает">🔐 {code}</p>}
+              {live && <span className={`mx-call-wave${view.muted ? " off" : ""}`} style={{ color: view.weak ? "#ffb74d" : "#5be29a" }} aria-hidden><i /><i /><i /><i /><i /></span>}
+            </div>
+          </>
+        )}
       </div>
 
       <div className="relative w-full flex justify-center px-5" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 34px)", minHeight: 150 }}>
         {ended ? null : view.phase === "incoming" ? (
-          <div className="flex items-start justify-center gap-14">
+          <div className="flex items-start justify-center gap-10">
             <Labeled label="Отклонить"><button onClick={onHangup} className="mx-call-btn red big" aria-label="Отклонить"><PhoneOff size={30} /></button></Labeled>
-            <Labeled label="Принять"><button onClick={onAccept} className="mx-call-btn green big" aria-label="Принять"><span className="mx-call-shake inline-flex"><Phone size={30} /></span></button></Labeled>
+            {isVideo && <Labeled label="Без видео"><button onClick={() => onAccept(false)} className="mx-call-btn big" aria-label="Принять без видео"><Phone size={28} /></button></Labeled>}
+            <Labeled label={isVideo ? "С видео" : "Принять"}><button onClick={() => onAccept(true)} className="mx-call-btn green big" aria-label={isVideo ? "Принять с видео" : "Принять"}>{isVideo ? <Video size={30} /> : <span className="mx-call-shake inline-flex"><Phone size={30} /></span>}</button></Labeled>
           </div>
         ) : (
-          <div className="mx-call-glass flex items-start justify-center gap-5 rounded-[34px] px-6 pt-4 pb-3 h-fit">
-            <Labeled label={view.muted ? "Включить" : "Микрофон"}>
-              <button onClick={onMute} className={`mx-call-btn${view.muted ? " on" : ""}`} aria-label={view.muted ? "Включить микрофон" : "Выключить микрофон"} aria-pressed={view.muted}>{view.muted ? <MicOff size={26} /> : <Mic size={26} />}</button>
+          <div className="mx-call-glass flex items-start justify-center rounded-[34px] pt-4 pb-3 h-fit" style={{ gap: isVideo ? 10 : 20, paddingLeft: isVideo ? 16 : 24, paddingRight: isVideo ? 16 : 24 }}>
+            <Labeled label={view.muted ? "Включить" : "Микрофон"} w={isVideo ? 64 : 80}>
+              <button onClick={onMute} style={btn} className={`mx-call-btn${view.muted ? " on" : ""}`} aria-label={view.muted ? "Включить микрофон" : "Выключить микрофон"} aria-pressed={view.muted}>{view.muted ? <MicOff size={isVideo ? 23 : 26} /> : <Mic size={isVideo ? 23 : 26} />}</button>
             </Labeled>
-            <Labeled label="Завершить"><button onClick={onHangup} className="mx-call-btn red big" aria-label="Завершить звонок"><PhoneOff size={30} /></button></Labeled>
-            <Labeled label="В чат"><button onClick={onChat} className="mx-call-btn" aria-label="Открыть чат"><MessageCircle size={26} /></button></Labeled>
+            {isVideo && (
+              <>
+                <Labeled label={view.camOff ? "Включить" : "Камера"} w={64}>
+                  <button onClick={onCam} style={btn} className={`mx-call-btn${view.camOff ? " on" : ""}`} aria-label={view.camOff ? "Включить камеру" : "Выключить камеру"} aria-pressed={view.camOff}>{view.camOff ? <VideoOff size={23} /> : <Video size={23} />}</button>
+                </Labeled>
+                <Labeled label="Перевернуть" w={64}>
+                  <button onClick={onFlip} style={btn} className="mx-call-btn" aria-label="Переключить камеру"><SwitchCamera size={23} /></button>
+                </Labeled>
+              </>
+            )}
+            <Labeled label="Завершить" w={isVideo ? 64 : 80}><button onClick={onHangup} style={isVideo ? { width: 64, height: 64 } : undefined} className="mx-call-btn red big" aria-label="Завершить звонок"><PhoneOff size={isVideo ? 26 : 30} /></button></Labeled>
+            {!isVideo && <Labeled label="В чат"><button onClick={onChat} className="mx-call-btn" aria-label="Открыть чат"><MessageCircle size={26} /></button></Labeled>}
           </div>
         )}
       </div>
@@ -575,9 +720,9 @@ function CallScreen({ view, now, name, photo, code, onAccept, onHangup, onMute, 
   );
 }
 
-function Labeled({ label, children }: { label: string; children: ReactNode }) {
+function Labeled({ label, children, w = 80 }: { label: string; children: ReactNode; w?: number }) {
   return (
-    <div className="flex flex-col items-center gap-2" style={{ width: 80 }}>
+    <div className="flex flex-col items-center gap-2" style={{ width: w }}>
       {children}
       <span className="text-[12.5px] opacity-80 text-center leading-tight">{label}</span>
     </div>
