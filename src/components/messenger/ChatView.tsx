@@ -6,9 +6,10 @@ import { useMxPrefs } from "./prefs";
 import { StickerPackSheet } from "./StickersUI";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Archive, BellOff, Phone, Video, ChevronDown, Search, ChevronLeft, Copy, CornerUpLeft, Forward, Info, MoreVertical, Pencil, Pin, PinOff, Trash2, X, CheckSquare, Bell, LogOut, Bookmark, Gift,
+  AlarmClock, Archive, BellOff, Phone, ChevronDown, Search, ChevronLeft, Copy, CornerUpLeft, Forward, Info, MoreVertical, Pencil, Pin, PinOff, Trash2, X, CheckSquare, Bell, LogOut, Bookmark, Gift,
 } from "lucide-react";
 import { GiftShopSheet } from "./Gifts";
+import { ScheduleSheet } from "./ScheduleSheet";
 import { useToast } from "@/lib/toastContext";
 import { mApi, mUpload, MApiError } from "./api";
 import { GiveawaySheet } from "./Giveaway";
@@ -94,6 +95,13 @@ export function ChatView({
   const [stickerPack, setStickerPack] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ items: ViewerItem[]; start: number } | null>(null);
   const [headerMenu, setHeaderMenu] = useState(false);
+  // отложенная отправка: окно, текст из поля ввода, сколько уже запланировано в этом чате
+  const [schedOpen, setSchedOpen] = useState(false);
+  const [schedText, setSchedText] = useState("");
+  const [schedCount, setSchedCount] = useState(0);
+  const [clearToken, setClearToken] = useState(0);
+  const schedCountRef = useRef(0);
+  schedCountRef.current = schedCount;
   const [gwOpen, setGwOpen] = useState(false);
   const [giftOpen, setGiftOpen] = useState(false);
   const [muteMenu, setMuteMenu] = useState(false);
@@ -297,25 +305,57 @@ export function ChatView({
     mApi("typing", { chatId: chat.id }).catch(() => {});
   };
 
+  // ---- отложенные сообщения: считаем плашку и «подталкиваем» отправку своих просроченных, пока чат открыт ----
+  const canSchedule = !chat.secret && !chat.service;
+  useEffect(() => {
+    if (!canSchedule) { setSchedCount(0); return; }
+    let stop = false;
+    const refresh = async (run: boolean) => {
+      try {
+        if (run) await mApi("scheduled", { op: "run" });
+        const r = await mApi<{ pending: unknown[] }>("scheduled", { op: "list", chatId: chat.id });
+        if (!stop) setSchedCount(r.pending.length);
+      } catch { /* нет сети — не страшно */ }
+    };
+    refresh(true);
+    const t = setInterval(() => { if (schedCountRef.current > 0 && !document.hidden) refresh(true); }, 30_000);
+    return () => { stop = true; clearInterval(t); };
+  }, [chat.id, canSchedule]);
+
   // ---- отправка ----
   const replyPayload = () => (reply ? reply.msgId : undefined);
 
   const send = useCallback(
-    async (tempId: string, payload: Record<string, unknown>) => {
+    async (tempId: string, payload: Record<string, unknown>, attempt = 0) => {
       try {
-        const res = await mApi<{ id?: string }>("send", { chatId: chat.id, ...payload });
+        // clientId + retry: если ответ потерялся, повторная отправка не создаст дубль (сервер ищет сообщение с тем же cid)
+        const res = await mApi<{ id?: string }>("send", { chatId: chat.id, clientId: tempId, ...(attempt > 0 ? { retry: true } : {}), ...payload });
         // Плашка остаётся на месте и сама превращается в настоящее сообщение, когда оно придёт из Firestore
         // (тот же ключ строки — без мигания и повторной анимации). Если id нет — убираем через 0.4 с.
         if (res?.id) setPending((p) => p.map((x) => (x.tempId === tempId ? { ...x, serverId: res.id } : x)));
         setTimeout(() => setPending((p) => p.filter((x) => x.tempId !== tempId)), res?.id ? 25_000 : 400);
       } catch (err) {
-        const msg = err instanceof MApiError ? err.message : "Не удалось отправить сообщение";
-        toast("error", msg);
-        setPending((p) => p.map((x) => (x.tempId === tempId ? { ...x, status: "failed", retry: () => { setPending((q) => q.filter((y) => y.tempId !== tempId)); send(`r${Date.now()}`, payload); } } : x)));
+        const net = !(err instanceof MApiError);
+        // обрыв сети: тихо пробуем ещё 2 раза (через 1.5 и 4 с), и только потом показываем «Не отправлено»
+        if (net && attempt < 2) {
+          setTimeout(() => send(tempId, payload, attempt + 1), attempt === 0 ? 1500 : 4000);
+          return;
+        }
+        toast("error", err instanceof MApiError ? err.message : "Нет связи — сообщение не отправлено");
+        const discard = () => setPending((q) => q.filter((y) => y.tempId !== tempId));
+        setPending((p) => p.map((x) => (x.tempId === tempId ? { ...x, status: "failed", net, discard, retry: () => { patchPending(tempId, { status: "sending", net: false }); send(tempId, payload, 1); } } : x)));
       }
     },
     [chat.id, toast]
   );
+
+  const pendingRef = useRef<MPending[]>([]);
+  pendingRef.current = pending;
+  useEffect(() => {
+    const onOnline = () => pendingRef.current.filter((p) => p.status === "failed" && p.net).forEach((p, i) => setTimeout(() => p.retry?.(), 300 + i * 400));
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
 
   const addPending = (p: Omit<MPending, "tempId" | "chatId" | "createdAt" | "status">): string => {
     const tempId = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
@@ -352,9 +392,9 @@ export function ChatView({
     }
   };
 
-  const failUpload = (tempId: string, err: unknown) => {
+  const failUpload = (tempId: string, err: unknown, again: () => void) => {
     toast("error", err instanceof MApiError ? err.message : "Не удалось загрузить файл");
-    patchPending(tempId, { status: "failed", retry: () => setPending((l) => l.filter((x) => x.tempId !== tempId)) });
+    patchPending(tempId, { status: "failed", net: !(err instanceof MApiError), retry: again, discard: () => setPending((l) => l.filter((x) => x.tempId !== tempId)) });
   };
 
   const sendMedia = async (files: File[], caption: string) => {
@@ -375,62 +415,81 @@ export function ChatView({
     const tempId = addPending({ kind: "image", text: caption, progress: 0 });
     const rep = replyPayload();
     setReply(null);
-    try {
-      const done = await Promise.all(
-        valid.map(async (f, i) => {
-          const [up, dims] = await Promise.all([
-            mUpload(f, "image", { onProgress: (p) => patchPending(tempId, { progress: p * 0.95 }) }),
-            readDims(f),
-          ]);
-          return { url: up.url, width: up.width ?? dims.width, height: up.height ?? dims.height, i };
-        })
-      );
-      const urls = done.sort((a, b) => a.i - b.i).map((d) => d.url);
-      send(tempId, {
-        kind: "image",
-        text: caption || undefined,
-        ...(urls.length === 1 ? { mediaUrl: urls[0] } : { mediaUrls: urls, mediaUrl: urls[0] }),
-        width: done[0].width,
-        height: done[0].height,
-        replyTo: rep,
-      });
-    } catch (err) {
-      failUpload(tempId, err);
-    }
+    const run = async () => {
+      patchPending(tempId, { status: "sending", progress: 0, net: false });
+      try {
+        const done = await Promise.all(
+          valid.map(async (f, i) => {
+            const [up, dims] = await Promise.all([
+              mUpload(f, "image", { onProgress: (p) => patchPending(tempId, { progress: p * 0.95 }) }),
+              readDims(f),
+            ]);
+            return { url: up.url, width: up.width ?? dims.width, height: up.height ?? dims.height, i };
+          })
+        );
+        const urls = done.sort((a, b) => a.i - b.i).map((d) => d.url);
+        send(tempId, {
+          kind: "image",
+          text: caption || undefined,
+          ...(urls.length === 1 ? { mediaUrl: urls[0] } : { mediaUrls: urls, mediaUrl: urls[0] }),
+          width: done[0].width,
+          height: done[0].height,
+          replyTo: rep,
+        });
+      } catch (err) {
+        failUpload(tempId, err, run);
+      }
+    };
+    run();
   };
 
   const sendFile = async (file: File) => {
     if (file.size > 25 * 1024 * 1024) return toast("error", "Файл слишком большой (максимум 25 МБ)");
     const tempId = addPending({ kind: "file", text: file.name, progress: 0 });
-    try {
-      const up = await mUpload(file, "file", { fileName: file.name, onProgress: (p) => patchPending(tempId, { progress: p * 0.95 }) });
-      send(tempId, { kind: "file", mediaUrl: up.url, text: file.name, replyTo: replyPayload() });
-      setReply(null);
-    } catch (err) {
-      failUpload(tempId, err);
-    }
+    const rep = replyPayload();
+    setReply(null);
+    const run = async () => {
+      patchPending(tempId, { status: "sending", progress: 0, net: false });
+      try {
+        const up = await mUpload(file, "file", { fileName: file.name, onProgress: (p) => patchPending(tempId, { progress: p * 0.95 }) });
+        send(tempId, { kind: "file", mediaUrl: up.url, text: file.name, replyTo: rep });
+      } catch (err) {
+        failUpload(tempId, err, run);
+      }
+    };
+    run();
   };
 
   const sendVoice = async (a: RecordedAudio) => {
     const tempId = addPending({ kind: "voice", duration: a.duration, waveform: a.waveform, progress: 0 });
-    try {
-      const up = await mUpload(a.blob, "voice", { duration: a.duration, fileName: `voice.${extFromMime(a.mime)}`, onProgress: (p) => patchPending(tempId, { progress: p * 0.95 }) });
-      send(tempId, { kind: "voice", mediaUrl: up.url, duration: Math.round(a.duration), waveform: a.waveform.map((v) => Math.round(v * 100) / 100), replyTo: replyPayload() });
-      setReply(null);
-    } catch (err) {
-      failUpload(tempId, err);
-    }
+    const rep = replyPayload();
+    setReply(null);
+    const run = async () => {
+      patchPending(tempId, { status: "sending", progress: 0, net: false });
+      try {
+        const up = await mUpload(a.blob, "voice", { duration: a.duration, fileName: `voice.${extFromMime(a.mime)}`, onProgress: (p) => patchPending(tempId, { progress: p * 0.95 }) });
+        send(tempId, { kind: "voice", mediaUrl: up.url, duration: Math.round(a.duration), waveform: a.waveform.map((v) => Math.round(v * 100) / 100), replyTo: rep });
+      } catch (err) {
+        failUpload(tempId, err, run);
+      }
+    };
+    run();
   };
 
   const sendVideoNote = async (v: RecordedVideo) => {
     const tempId = addPending({ kind: "videoNote", duration: v.duration, progress: 0 });
-    try {
-      const up = await mUpload(v.blob, "videoNote", { duration: v.duration, fileName: `note.${extFromMime(v.mime)}`, onProgress: (p) => patchPending(tempId, { progress: p * 0.95 }) });
-      send(tempId, { kind: "videoNote", mediaUrl: up.url, duration: Math.round(v.duration), replyTo: replyPayload() });
-      setReply(null);
-    } catch (err) {
-      failUpload(tempId, err);
-    }
+    const rep = replyPayload();
+    setReply(null);
+    const run = async () => {
+      patchPending(tempId, { status: "sending", progress: 0, net: false });
+      try {
+        const up = await mUpload(v.blob, "videoNote", { duration: v.duration, fileName: `note.${extFromMime(v.mime)}`, onProgress: (p) => patchPending(tempId, { progress: p * 0.9 }) });
+        send(tempId, { kind: "videoNote", mediaUrl: up.url, duration: Math.round(v.duration), replyTo: rep });
+      } catch (err) {
+        failUpload(tempId, err, run);
+      }
+    };
+    run();
   };
 
   const saveEdit = async (msgId: string, text: string) => {
@@ -670,10 +729,7 @@ export function ChatView({
               <Avatar src={photo} name={title} seed={chat.type === "dm" ? peerUid(chat, me) : chat.id} size={44} online={online}>{saved ? "🔖" : undefined}</Avatar>
             </button>
             {canCall && (
-              <>
-              <button onClick={() => call.start(chat.id, true)} disabled={call.busy} className="mx-pill-btn w-11 h-11 shrink-0 disabled:opacity-50" aria-label="Видеозвонок"><Video size={20} /></button>
               <button onClick={() => call.start(chat.id)} disabled={call.busy} className="mx-pill-btn w-11 h-11 shrink-0 disabled:opacity-50" aria-label="Позвонить"><Phone size={20} /></button>
-              </>
             )}
             <button onClick={() => setHeaderMenu(true)} className="mx-pill-btn w-11 h-11 shrink-0" aria-label="Меню"><MoreVertical size={21} /></button>
           </div>
@@ -822,7 +878,15 @@ export function ChatView({
           </button>
         </div>
       ) : (
+      <>
+      {canSchedule && schedCount > 0 && (
+        <button type="button" className="mx-sched-chip" onClick={() => { setSchedText(""); setSchedOpen(true); }}>
+          <AlarmClock size={15} /> Запланировано: {schedCount}
+        </button>
+      )}
       <Composer
+        onSchedule={canSchedule ? (t) => { setSchedText(t); setSchedOpen(true); } : undefined}
+        clearToken={clearToken}
         chatId={chat.id}
         disabledReason={blockedReason}
         reply={reply}
@@ -841,7 +905,18 @@ export function ChatView({
         onSendVideoNote={sendVideoNote}
         onTyping={sendTyping}
       />
+      </>
       )}
+
+      <ScheduleSheet
+        open={schedOpen}
+        onClose={() => setSchedOpen(false)}
+        chatId={chat.id}
+        text={schedText}
+        replyTo={reply?.msgId}
+        onScheduled={() => { setClearToken((n) => n + 1); setReply(null); }}
+        onChanged={setSchedCount}
+      />
 
       {/* ---- меню сообщения ---- */}
       <Sheet open={!!menuMsg} onClose={() => setMenuMsg(null)}>

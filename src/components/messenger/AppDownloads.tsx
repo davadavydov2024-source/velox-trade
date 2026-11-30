@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Monitor, Smartphone } from "lucide-react";
+import { BookOpen, Download, Monitor, Smartphone } from "lucide-react";
 import { IconBox } from "./ui";
 import { isNativeShell } from "./env";
 
@@ -14,7 +14,13 @@ export function AppDownloads() {
     if (isNativeShell()) return;
     fetch("/api/messenger/app-release").then((r) => r.json()).then((d) => setRel(d.release ?? null)).catch(() => {});
   }, []);
-  if (!rel || (!rel.windows && !rel.android)) return null;
+  const guide = (
+    <a href="/m/install" className="w-full flex items-center gap-3.5 px-4 py-3 text-left active:bg-white/5">
+      <IconBox color="#8a6cff"><BookOpen size={17} /></IconBox>
+      <span className="flex-1 text-[16px]">Инструкция: установка и как пользоваться</span>
+    </a>
+  );
+  if (!rel || (!rel.windows && !rel.android)) return guide;
 
   const isAndroid = /Android/i.test(navigator.userAgent);
   const items = [
@@ -25,6 +31,7 @@ export function AppDownloads() {
 
   return (
     <>
+      {guide}
       {items.map((i) => (
         <a key={i.key} href={i.href} className="w-full flex items-center gap-3.5 px-4 py-3 text-left active:bg-white/5">
           <IconBox color={i.color}>{i.icon}</IconBox>

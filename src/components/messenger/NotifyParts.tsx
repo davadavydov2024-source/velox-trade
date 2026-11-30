@@ -181,36 +181,84 @@ export function NxStage({ intro }: { intro?: boolean }) {
     return () => { stop = true; timers.forEach(clearTimeout); };
   }, []);
   const phoneRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const [dragged, setDragged] = useState(false);
   useEffect(() => {
     const el = phoneRef.current;
-    if (!el) return;
+    const scene = sceneRef.current;
+    if (!el || !scene) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const BASE = -16;
     let tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
+    let ang = BASE, vel = 0, dragging = false, lastX = 0, lastT = 0;
     const t0 = performance.now();
     const onMove = (e: PointerEvent) => { tx = (e.clientX / window.innerWidth - 0.5) * 2; ty = (e.clientY / window.innerHeight - 0.5) * 2; };
+    // перетаскивание: крутим телефон вокруг оси, после отпускания — инерция и мягкий возврат лицом к экрану
+    const down = (e: PointerEvent) => { dragging = true; lastX = e.clientX; lastT = performance.now(); vel = 0; try { scene.setPointerCapture(e.pointerId); } catch {} setDragged(true); scene.classList.add("grab"); };
+    const move = (e: PointerEvent) => {
+      if (!dragging) return;
+      const now = performance.now();
+      const dx = e.clientX - lastX;
+      ang += dx * 0.6;
+      vel = (dx * 0.6) / Math.max(1, now - lastT) * 16;
+      lastX = e.clientX; lastT = now;
+    };
+    const up = () => { dragging = false; scene.classList.remove("grab"); };
+    scene.addEventListener("pointerdown", down);
+    scene.addEventListener("pointermove", move);
+    scene.addEventListener("pointerup", up);
+    scene.addEventListener("pointercancel", up);
     window.addEventListener("pointermove", onMove, { passive: true });
     const frame = () => {
       raf = requestAnimationFrame(frame);
       if (document.hidden) return;
       const t = (performance.now() - t0) / 1000;
       cx += (tx - cx) * 0.06; cy += (ty - cy) * 0.06;
-      const ry = -16 + Math.sin(t * 0.8) * 7 + cx * 14;
+      if (!dragging) {
+        if (Math.abs(vel) > 0.08) { ang += vel; vel *= 0.95; }
+        else {
+          vel = 0;
+          const target = Math.round((ang - BASE) / 360) * 360 + BASE + Math.sin(t * 0.8) * 7 + cx * 14;
+          ang += (target - ang) * 0.06;
+        }
+      }
       const rx = 7 + Math.cos(t * 0.6) * 3 - cy * 9;
-      el.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      el.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ang.toFixed(2)}deg)`;
+      // блик на стекле «бежит» при повороте, тень под телефоном сжимается
+      const rel = (((ang - BASE) % 360) + 540) % 360 - 180;
+      el.style.setProperty("--sx", `${Math.max(-20, Math.min(120, 50 + rel * 0.9)).toFixed(1)}%`);
+      scene.style.setProperty("--sh", `${(1 - Math.min(Math.abs(Math.sin(((ang - BASE) * Math.PI) / 180)), 0.7) * 0.5).toFixed(3)}`);
       if (reduced) cancelAnimationFrame(raf);
     };
     frame();
-    return () => { cancelAnimationFrame(raf); window.removeEventListener("pointermove", onMove); };
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", onMove);
+      scene.removeEventListener("pointerdown", down);
+      scene.removeEventListener("pointermove", move);
+      scene.removeEventListener("pointerup", up);
+      scene.removeEventListener("pointercancel", up);
+    };
   }, []);
   const next = CHAT[n];
   return (
     <aside className={`nx-stage ${intro ? "intro" : ""}`} aria-hidden>
-      <div className="nx-phone-in">
+      <div className="nx-phone-in" ref={sceneRef}>
         <div className="nx-float">
         <div className="nx-phone" ref={phoneRef}>
           {Array.from({ length: 9 }).map((_, i) => (
             <i key={i} className={`nx-layer ${i === 8 ? "face" : ""}`} style={{ transform: `translateZ(${(i - 4) * 2.8}px)`, background: i === 8 ? undefined : `hsl(236 38% ${24 + Math.abs(i - 4) * 5}%)` }} />
           ))}
+          <i className="nx-sbtn l1" /><i className="nx-sbtn l2" /><i className="nx-sbtn l3" /><i className="nx-sbtn r1" />
+          <div className="nx-backpanel">
+            <div className="nx-cam"><i /><i /><i /></div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/miligram/icon-512.png" alt="" className="nx-back-logo" />
+            <span className="nx-back-name">MiliGram</span>
+          </div>
+          <div className="nx-chip-f c1"><Lock size={16} /> Сквозное шифрование</div>
+          <div className="nx-chip-f c2"><Bell size={16} /> Уведомления о входах</div>
+          <div className="nx-chip-f c3"><ShieldCheck size={16} /> Двухфакторный вход</div>
           <div className="nx-screen">
             <span className="nx-notch" />
             <div className="nx-chat-head">
@@ -227,9 +275,7 @@ export function NxStage({ intro }: { intro?: boolean }) {
         </div>
         </div>
         <div className="nx-phone-shadow" />
-        <div className="nx-chip-f c1"><Lock size={16} /> Сквозное шифрование</div>
-        <div className="nx-chip-f c2"><Bell size={16} /> Уведомления о входах</div>
-        <div className="nx-chip-f c3"><ShieldCheck size={16} /> Двухфакторный вход</div>
+        {!dragged && <span className="nx-drag-hint">↻ Потяни, чтобы покрутить</span>}
       </div>
       {!intro && <p className="nx-stage-cap"><b>MiliGram</b> — общайся спокойно.<br />Переписки защищены шифрованием.</p>}
     </aside>
@@ -251,6 +297,7 @@ export function IntroScreen({ onCreate, onLogin }: { onCreate: () => void; onLog
           <div className="nx-foot">
             <button type="button" className="nx-btn nx-btn-primary" onClick={onCreate}>Создать аккаунт</button>
             <button type="button" className="nx-btn nx-btn-ghost-solid" onClick={onLogin}>У меня уже есть аккаунт</button>
+            <a href="/m/install" className="nx-link-btn">Как установить и пользоваться</a>
             <LegalLinks />
           </div>
         </div>

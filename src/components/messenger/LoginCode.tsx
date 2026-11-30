@@ -6,7 +6,8 @@ import { mApi, MApiError } from "./api";
 import { getDeviceId } from "@/lib/messenger/client";
 
 /** Экран подтверждения входа: код приходит в MiliGram (чат «MiliGram Push») на уже авторизованное устройство и в Telegram-бота. */
-export function LoginCode({ onDone, onLogout }: { onDone: () => void; onLogout: () => void }) {
+export function LoginCode({ onDone, onLogout, sentTo }: { onDone: () => void; onLogout: () => void; sentTo?: { bot: boolean; email: string | null } | null }) {
+  const [dest, setDest] = useState(sentTo ?? null);
   const [code, setCode] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,8 @@ export function LoginCode({ onDone, onLogout }: { onDone: () => void; onLogout: 
   const resend = async () => {
     setSent(false);
     try {
-      const r = await mApi<{ resent?: boolean }>("session", { deviceId: getDeviceId(), resend: true });
+      const r = await mApi<{ resent?: boolean; sentTo?: { bot: boolean; email: string | null } }>("session", { deviceId: getDeviceId(), resend: true });
+      if (r.sentTo) setDest(r.sentTo);
       setSent(!!r.resent);
       setErr(r.resent ? "" : "Подожди немного перед повторной отправкой");
       setWait(30);
@@ -53,7 +55,11 @@ export function LoginCode({ onDone, onLogout }: { onDone: () => void; onLogout: 
     <div className="h-full flex flex-col items-center justify-center px-6 text-center" style={{ background: "var(--mx-bg)" }}>
       <div className="w-20 h-20 rounded-full flex items-center justify-center mb-5" style={{ background: "var(--mx-accent)", color: "#fff" }}><KeyRound size={36} /></div>
       <h1 className="text-[24px] font-bold">Введите код</h1>
-      <p className="mx-muted text-[15px] mt-2 max-w-[320px]">Мы отправили 6-значный код в MiliGram на ваше другое устройство (чат «MiliGram Push») и в Telegram-бота.</p>
+      <p className="mx-muted text-[15px] mt-2 max-w-[320px]">
+        {dest
+          ? `Мы отправили 6-значный код ${[dest.bot ? "в Telegram-бота и в чат «MiliGram Push» на ваших устройствах" : "", dest.email ? `на почту ${dest.email}` : ""].filter(Boolean).join(" и ")}.`
+          : "Мы отправили 6-значный код в Telegram-бота и на вашу почту."}
+      </p>
 
       <div className="relative mt-7" onClick={() => inputRef.current?.focus()}>
         <div className="flex gap-2 justify-center">

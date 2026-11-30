@@ -329,3 +329,76 @@
 .nx-chat-head { padding-top: 28px; }
 .nx-phone-shadow { position: absolute; left: 12%; right: 12%; bottom: -38px; height: 30px; border-radius: 50%; background: rgba(0, 0, 30, .55); filter: blur(16px); z-index: -1; }
 @media (prefers-reduced-motion: reduce) { .nx-float { animation: none; } }
+
+/* ======================= СТРАНИЦА УСТАНОВКИ / ИНСТРУКЦИЯ ======================= */
+.sl-auth.nx-auth .nx-col.nx-wide { width: min(calc(100% - 24px), 720px); min-height: 0; margin: 12px auto 24px; padding-bottom: 28px; }
+.ig-tabs { display: flex; gap: 4px; margin-top: 22px; padding: 4px; border-radius: 999px; background: var(--lg-fill); border: 1px solid rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); overflow-x: auto; }
+.ig-tabs button { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: 999px; font-size: 14.5px; font-weight: 600; color: var(--nx-mut); white-space: nowrap; transition: background .25s, color .2s; }
+.ig-tabs button[data-on] { color: #fff; background: rgba(0, 0, 0, .38); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 3px 10px rgba(0, 0, 0, .25); }
+.ig-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.ig-steps li { display: flex; gap: 14px; padding: 14px 14px 14px 12px; border-radius: 20px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
+.ig-steps li > b { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 800; color: #fff; background: var(--nx-grad); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6); }
+.ig-t { font-size: 16px; font-weight: 700; line-height: 1.3; }
+.ig-d { margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--nx-mut); }
+.ig-warn { color: #ffd479; }
+.ig-dl { margin-top: 12px; height: 50px; font-size: 15.5px; text-decoration: none; }
+.ig-dl small { margin-left: auto; font-weight: 600; opacity: .85; margin-right: 22px; }
+.ig-alt { display: flex; gap: 10px; margin-top: 12px; padding: 12px 14px; border-radius: 16px; font-size: 13.5px; line-height: 1.5; color: var(--nx-mut); background: rgba(255, 255, 255, .05); border: 1px dashed rgba(255, 255, 255, .2); }
+.ig-alt svg { flex: none; margin-top: 2px; color: var(--nx-b); }
+.ig-h2 { margin-top: 30px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+.ig-acc { margin-top: 12px; display: grid; gap: 8px; }
+.ig-acc details { border-radius: 20px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .13); overflow: hidden; }
+.ig-acc summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; list-style: none; font-size: 15.5px; font-weight: 700; }
+.ig-acc summary::-webkit-details-marker { display: none; }
+.ig-ico { width: 34px; height: 34px; flex: none; border-radius: 12px 12px 12px 4px; display: grid; place-items: center; color: #fff; background: var(--nx-grad); }
+.ig-chev { margin-left: auto; color: var(--nx-mut); transition: transform .25s; }
+.ig-acc details[open] .ig-chev { transform: rotate(180deg); }
+.ig-acc ul { margin: 0; padding: 0 16px 16px 62px; display: grid; gap: 9px; list-style: disc; font-size: 14.5px; line-height: 1.55; color: rgba(226, 231, 255, .78); }
+.ig-foot { margin-top: 26px; display: grid; gap: 10px; }
+.ig-foot .nx-btn { text-decoration: none; }
+
+/* ======================= КРУТОЙ 3D-ТЕЛЕФОН ======================= */
+.nx-phone-in { touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.nx-phone-in.grab { cursor: grabbing; }
+.nx-phone-in * { -webkit-user-drag: none; }
+.nx-phone { --sx: 40%; }
+/* металлическая рамка: передняя грань с «волосяной» полосой света и жёсткой кромкой */
+.nx-layer { border: 0; }
+.nx-layer.face { border: 1px solid rgba(255, 255, 255, .5); background: linear-gradient(150deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .1) 30%, rgba(140, 150, 255, .25) 70%, rgba(255, 255, 255, .35)), #12163f; box-shadow: inset 0 0 0 2px rgba(5, 8, 30, .6), inset 0 1.5px 0 rgba(255, 255, 255, .7); }
+.nx-screen { backface-visibility: hidden; -webkit-backface-visibility: hidden; inset: 9px; }
+.nx-screen::after { background: linear-gradient(115deg, transparent calc(var(--sx) - 26%), rgba(255, 255, 255, .22) var(--sx), transparent calc(var(--sx) + 26%)); }
+.nx-notch { box-shadow: inset 0 0 0 2px rgba(60, 70, 140, .35), 0 0 0 1px rgba(0, 0, 0, .6); }
+.nx-notch::after { content: ""; position: absolute; right: 7px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #4b6bff, #0a0e33 70%); }
+/* домашняя полоска */
+.nx-chat-input { position: relative; margin-bottom: 18px; }
+.nx-screen::before { content: ""; position: absolute; z-index: 2; left: 50%; bottom: 6px; width: 34%; height: 4px; margin-left: -17%; border-radius: 4px; background: rgba(255, 255, 255, .55); }
+/* боковые кнопки торчат из корпуса */
+.nx-sbtn { position: absolute; width: 5px; border-radius: 3px; background: linear-gradient(90deg, #7c83dc, #2b2f6b 70%, #1a1d4d); box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); }
+.nx-sbtn.l1 { left: -4px; top: 15%; height: 4.5%; }
+.nx-sbtn.l2 { left: -4px; top: 23%; height: 8%; }
+.nx-sbtn.l3 { left: -4px; top: 33%; height: 8%; }
+.nx-sbtn.r1 { right: -4px; top: 27%; height: 13%; background: linear-gradient(270deg, #7c83dc, #2b2f6b 70%, #1a1d4d); }
+/* задняя стенка: стекло, камеры и логотип (видна, когда телефон прокрутили) */
+.nx-backpanel { position: absolute; inset: 0; transform: translateZ(-12px) rotateY(180deg); backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 16% / 7.7%;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .32), rgba(255, 255, 255, .04) 38%, rgba(41, 196, 255, .14)), linear-gradient(200deg, #3a2f9e, #151a52 70%); border: 1px solid rgba(255, 255, 255, .35); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .55); display: grid; place-items: center; }
+.nx-cam { position: absolute; top: 4.5%; left: 7%; width: 36%; aspect-ratio: 1; border-radius: 22%; padding: 9%; display: grid; grid-template-columns: 1fr 1fr; gap: 9%; background: rgba(5, 8, 30, .55); border: 1px solid rgba(255, 255, 255, .25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); }
+.nx-cam i { border-radius: 50%; background: radial-gradient(circle at 32% 30%, #6d7dff, #0b0f3a 62%); box-shadow: 0 0 0 2px rgba(255, 255, 255, .18); }
+.nx-cam i:nth-child(3) { grid-column: 1 / 2; }
+.nx-back-logo { width: 34%; border-radius: 22%; box-shadow: 0 8px 26px rgba(0, 0, 30, .55), 0 0 0 1px rgba(255, 255, 255, .25); }
+.nx-back-name { position: absolute; bottom: 9%; font-size: .95em; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: rgba(255, 255, 255, .8); }
+/* плашки теперь внутри 3D-сцены: летают перед телефоном на разной глубине и дают параллакс */
+.nx-phone .nx-chip-f { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(145deg, rgba(40, 46, 120, .92), rgba(16, 20, 64, .92)); backface-visibility: hidden; -webkit-backface-visibility: hidden; opacity: 0; }
+.nx-phone .nx-chip-f.c1 { left: -22%; top: 13%; right: auto; bottom: auto; translate: 0 0 96px; animation: nx-chip-in2 .6s ease 1.8s both; }
+.nx-phone .nx-chip-f.c2 { right: -20%; left: auto; top: 46%; bottom: auto; translate: 0 0 130px; animation: nx-chip-in2 .6s ease 2.3s both; }
+.nx-phone .nx-chip-f.c3 { left: -16%; right: auto; top: auto; bottom: 11%; translate: 0 0 70px; animation: nx-chip-in2 .6s ease 2.8s both; }
+@keyframes nx-chip-in2 { from { opacity: 0; scale: .82; } to { opacity: 1; scale: 1; } }
+.nx-stage.intro .nx-phone .nx-chip-f.c1 { left: -16%; }
+.nx-stage.intro .nx-phone .nx-chip-f.c2 { right: -16%; }
+.nx-stage.intro .nx-phone .nx-chip-f.c3 { display: none; }
+@media (min-width: 900px) { .nx-stage.intro .nx-phone .nx-chip-f.c1 { left: -22%; } .nx-stage.intro .nx-phone .nx-chip-f.c2 { right: -20%; } .nx-stage.intro .nx-phone .nx-chip-f.c3 { display: flex; } }
+/* тень под телефоном сжимается при повороте; подсказка про перетаскивание */
+.nx-phone-shadow { transform: scaleX(var(--sh, 1)); transition: transform .1s linear; }
+.nx-drag-hint { position: absolute; left: 50%; bottom: -64px; transform: translateX(-50%); white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--nx-mut); padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .14); animation: nx-hint 2.4s ease-in-out 3s infinite; opacity: 0; }
+@keyframes nx-hint { 0%, 100% { opacity: 0; } 30%, 70% { opacity: 1; } }
+.nx-stage.intro .nx-drag-hint { bottom: -44px; }
+@media (prefers-reduced-motion: reduce) { .nx-drag-hint { animation: none; opacity: .8; } .nx-phone .nx-chip-f { animation: none; opacity: 1; } }

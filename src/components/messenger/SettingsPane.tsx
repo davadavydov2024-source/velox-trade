@@ -29,6 +29,7 @@ import { PromoSheet } from "./PromoSheet";
 import { Achievements } from "./Achievements";
 import { AccountSecurity } from "./AccountSecurity";
 import { DeleteAccount } from "./DeleteAccount";
+import { LoginSecuritySettings } from "./LoginSecuritySettings";
 import { LEGAL_DOCS } from "@/lib/messenger/legal";
 import { AppDownloads } from "./AppDownloads";
 import { AppIconPicker } from "./AppIconPicker";
@@ -616,6 +617,7 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
         <div className="mx-scroll flex-1 pt-3 pb-24">
           <Section title="Приватность и защита">
             <Row icon={<LockKeyhole size={17} />} color="#8e8e93" label="Конфиденциальность" onClick={() => setPage("privacy")} />
+            <LoginSecuritySettings />
             <AppLockSettings />
             <AccountSecurity />
             <Row icon={<Smartphone size={17} />} color="#3390ec" label="Устройства" value={sessionCount ? String(sessionCount) : undefined} onClick={() => setPage("devices")} />

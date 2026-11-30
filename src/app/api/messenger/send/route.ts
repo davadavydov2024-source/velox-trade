@@ -82,6 +82,16 @@ export async function POST(req: NextRequest) {
     mediaUrl = b.mediaUrl;
   }
 
+  // Повторная отправка после обрыва сети: если сообщение с тем же clientId уже записано — возвращаем его id, дубль не создаём
+  const cid = typeof b.clientId === "string" && /^[A-Za-z0-9_-]{6,64}$/.test(b.clientId) ? b.clientId : undefined;
+  if (cid) {
+    if (b.retry === true) {
+      const dup = await db.collection("messengerChats").doc(chat.id).collection("messages").where("cid", "==", cid).limit(1).get();
+      if (!dup.empty && dup.docs[0].data().from === me.uid) return NextResponse.json({ id: dup.docs[0].id, duplicate: true });
+    }
+    extra = { ...extra, cid };
+  }
+
   // Медленный режим: обычный участник может писать раз в N секунд (админы и создатель не ограничены)
   if (chat.slowModeSec && chat.type === "group" && !isChatAdmin(chat, me.uid)) {
     const ref = db.collection("messengerChats").doc(chat.id).collection("slow").doc(me.uid);

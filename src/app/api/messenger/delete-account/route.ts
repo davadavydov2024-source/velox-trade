@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { rateLimit, ipKey } from "@/lib/apiRateLimit";
 import { fail, requireMessenger } from "@/lib/messenger/server";
+import { channelsOf, checkActionCode, issueActionCode, planEmpty, planOf, sentToOf, viaOf } from "@/lib/messenger/loginSecurity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,20 @@ export async function POST(req: NextRequest) {
 
   const uid = me.uid;
   const db = adminDb();
+
+  // подтверждение кодом (в бота и/или на почту — как выбрано в «Код при входе»; при «выключено» берём авто-режим)
+  const plan = planOf(viaOf(me.account) === "off" ? "auto" : viaOf(me.account), await channelsOf(uid));
+  if (!planEmpty(plan)) {
+    const code = String(b.code ?? "").replace(/\D/g, "");
+    if (code.length !== 6) {
+      try { await issueActionCode(uid, "delete", plan); } catch (e) { console.error("delete code send error:", e); return fail("Не удалось отправить код подтверждения. Попробуй ещё раз", 500); }
+      return NextResponse.json({ ok: false, needCode: true, sentTo: sentToOf(plan) });
+    }
+    const chk = await checkActionCode(uid, "delete", code);
+    if (chk === "expired") return fail("Код устарел — нажми «Удалить» ещё раз, чтобы получить новый", 410);
+    if (chk === "locked") return fail("Слишком много неверных попыток — запроси новый код", 429);
+    if (chk === "bad") return fail("Неверный код", 400);
+  }
   try {
     // 1) @username и дополнительные юзернеймы
     const handles = [me.account.handle, ...(me.account.aliases ?? [])].filter(Boolean).map((h) => String(h).toLowerCase());

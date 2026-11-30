@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BellOff, Camera, Check, ChevronLeft, ChevronUp, File as FileIcon, ImageIcon, Lock, Mic, Paperclip, Send, Smile, Video, X, Keyboard, LayoutGrid, Trash2, Zap } from "lucide-react";
+import { AlarmClock, BellOff, Camera, Check, ChevronLeft, ChevronUp, File as FileIcon, ImageIcon, Lock, Mic, Paperclip, Send, Smile, Video, X, Keyboard, LayoutGrid, Trash2, Zap } from "lucide-react";
 import { useToast } from "@/lib/toastContext";
 import { EmojiPanel } from "./EmojiPanel";
 import { StickerSuggest } from "./StickersUI";
@@ -42,6 +42,8 @@ export function Composer({
   onSendSticker,
   onTyping,
   commands = [],
+  onSchedule,
+  clearToken,
 }: {
   chatId: string;
   disabledReason?: string;
@@ -63,6 +65,10 @@ export function Composer({
   onTyping: () => void;
   /** команды бота для кнопки «Меню» (только в чате с ботом) */
   commands?: { cmd: string; desc: string }[];
+  /** «Отправить позже»: открыть окно отложенной отправки с этим текстом (нет — пункта в меню нет) */
+  onSchedule?: (text: string) => void;
+  /** меняется, когда сообщение запланировано, — поле ввода очищается */
+  clearToken?: number;
 }) {
   const { toast } = useToast();
   const enterToSend = useMxPrefs((s) => s.enterToSend);
@@ -156,6 +162,14 @@ export function Composer({
       }
     });
   };
+
+  useEffect(() => {
+    if (clearToken) {
+      setText("");
+      try { localStorage.removeItem(draftKey); } catch {}
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clearToken]);
 
   const submit = (silent = false) => {
     const value = text.trim();
@@ -505,6 +519,7 @@ export function Composer({
         <MenuList
           onDone={() => setSilentOpen(false)}
           items={[
+            { label: "Отправить позже", icon: <AlarmClock size={20} />, onPress: () => onSchedule?.(text.trim()), hidden: !onSchedule || editing !== null },
             { label: "Отправить без звука", icon: <BellOff size={20} />, onPress: () => submit(true) },
             { label: "Отправить", icon: <Send size={20} />, onPress: () => submit() },
           ]}
