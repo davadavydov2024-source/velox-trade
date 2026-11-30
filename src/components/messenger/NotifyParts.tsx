@@ -152,11 +152,11 @@ export function StrengthBar({ password }: { password: string }) {
 }
 
 const CHAT: { me: boolean; t: string }[] = [
-  { me: false, t: "Ты уже в MiliGram? 👀" },
-  { me: true, t: "Да, переехал! Тут спокойно" },
-  { me: false, t: "А с безопасностью как?" },
-  { me: true, t: "Вход с 2FA, а о каждом входе приходит уведомление 🔒" },
-  { me: false, t: "Класс, переезжаю тоже!" },
+  { me: false, t: "Привет! Ты уже в MiliGram?" },
+  { me: true, t: "Да, мне тут нравится" },
+  { me: false, t: "А переписки защищены?" },
+  { me: true, t: "Да, сквозное шифрование (E2E): читать можем только мы 🔒" },
+  { me: false, t: "Супер, тоже регистрируюсь!" },
 ];
 
 /** Правая витрина: вылетает телефон, в нём друзья переписываются о безопасности MiliGram (печатают по очереди, цикл повторяется). */
@@ -227,11 +227,11 @@ export function NxStage({ intro }: { intro?: boolean }) {
         </div>
         </div>
         <div className="nx-phone-shadow" />
-        <div className="nx-chip-f c1"><ShieldCheck size={16} /> Двухфакторный вход</div>
-        <div className="nx-chip-f c2"><Bell size={16} /> Уведомление о входе</div>
-        <div className="nx-chip-f c3"><Lock size={16} /> Шифрование сессии</div>
+        <div className="nx-chip-f c1"><Lock size={16} /> Сквозное шифрование</div>
+        <div className="nx-chip-f c2"><Bell size={16} /> Уведомления о входах</div>
+        <div className="nx-chip-f c3"><ShieldCheck size={16} /> Двухфакторный вход</div>
       </div>
-      {!intro && <p className="nx-stage-cap"><b>MiliGram</b> — общайся спокойно.<br />Твой вход под защитой.</p>}
+      {!intro && <p className="nx-stage-cap"><b>MiliGram</b> — общайся спокойно.<br />Переписки защищены шифрованием.</p>}
     </aside>
   );
 }
@@ -247,7 +247,7 @@ export function IntroScreen({ onCreate, onLogin }: { onCreate: () => void; onLog
             <img src="/miligram/icon-512.png" alt="" />MiliGram
           </p>
           <h1 className="nx-h1 nx-big">Переписка, в которой тебе спокойно</h1>
-          <p className="nx-p">Чаты, группы и каналы с защитой входа: двухфакторная проверка и уведомление о каждом входе в аккаунт.</p>
+          <p className="nx-p">Чаты, группы и каналы со сквозным шифрованием и защитой входа: двухфакторная проверка и уведомления о каждом входе.</p>
           <div className="nx-foot">
             <button type="button" className="nx-btn nx-btn-primary" onClick={onCreate}>Создать аккаунт</button>
             <button type="button" className="nx-btn nx-btn-ghost-solid" onClick={onLogin}>У меня уже есть аккаунт</button>
