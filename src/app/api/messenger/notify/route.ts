@@ -3,7 +3,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { rateLimit } from "@/lib/rateLimit";
 import { fail, requireMessenger } from "@/lib/messenger/server";
 import { FedHttpError, fedEnabled, isNotifyId } from "@/lib/messenger/federationClient";
-import { acceptRequest, declineRequest, linksOf, reconcileOutgoing, requestLink, revokeLink, shadowUid } from "@/lib/messenger/federation";
+import { acceptRequest, declineRequest, linksOf, pullThrottled, reconcileOutgoing, requestLink, revokeLink, shadowUid } from "@/lib/messenger/federation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,8 +31,9 @@ export async function POST(req: NextRequest) {
   const me = await requireMessenger(req);
   if ("error" in me) return me.error;
   if (!fedEnabled()) return fail("Связь с Notify не настроена", 503);
-  if (!(await rateLimit(`msgr_notify_${me.uid}`, 20, 60_000))) return fail("Слишком часто", 429);
   const b = await req.json().catch(() => ({}));
+  if (b.action === "sync") { await pullThrottled(); return NextResponse.json({ ok: true }); } // опрос очереди Notify из открытого приложения
+  if (!(await rateLimit(`msgr_notify_${me.uid}`, 20, 60_000))) return fail("Слишком часто", 429);
   try {
     if (b.action === "request") {
       if (!isNotifyId(b.notifyId)) return fail("ID Notify — число");

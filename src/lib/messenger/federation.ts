@@ -595,6 +595,22 @@ export async function pullOnce(): Promise<number> {
   return events.length;
 }
 
+/**
+ * Опрос «по требованию» — его дёргает открытое приложение (не чаще раза в 2 с на весь сервис), поэтому внешний cron не обязателен.
+ * Если сейчас работает цикл pump(), он и так опрашивает очередь — пропускаем.
+ */
+export async function pullThrottled(): Promise<void> {
+  if (!fedEnabled()) return;
+  const take = await db().runTransaction(async (tx) => {
+    const [st, lock] = await Promise.all([tx.get(db().collection("federationState").doc("ondemand")), tx.get(LOCK())]);
+    if ((lock.data()?.until ?? 0) > Date.now() || Date.now() - (st.data()?.at ?? 0) < 2000) return false;
+    tx.set(db().collection("federationState").doc("ondemand"), { at: Date.now() });
+    return true;
+  });
+  if (!take) return;
+  try { await pullOnce(); await flushOutbox(3000); } catch (e) { console.error("federation sync:", (e as Error)?.message); }
+}
+
 /** Цикл для cron: опрашивает раз в ~2 с до дедлайна (лимит Notify — 120 запросов в минуту на сервис), повторяет недоставленное. */
 export async function pump(durationMs = 50_000): Promise<{ events: number; sent: number; skipped?: boolean }> {
   if (!fedEnabled()) return { events: 0, sent: 0, skipped: true };

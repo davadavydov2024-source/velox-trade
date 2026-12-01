@@ -52,6 +52,16 @@ export function MessengerApp() {
   const chatId = sp.get("chat");
   const activeChat = chatId ? chats.find((c) => c.id === chatId) ?? null : null;
 
+  // Сообщения из Notify приходят опросом: пока приложение открыто и есть диалоги с Notify (или открыты настройки), спрашиваем сервер раз в 4 с
+  const hasNotify = chats.some((c) => c.fed?.peer === "notify");
+  useEffect(() => {
+    if (!me || !account || account.banned || (!hasNotify && tab !== "settings")) return;
+    const sync = () => document.visibilityState === "visible" && mApi("notify", { action: "sync" }).catch(() => {});
+    sync();
+    const t = setInterval(sync, 4000);
+    return () => clearInterval(t);
+  }, [me, account, hasNotify, tab]);
+
   // --- присутствие: «в сети» (нужна поддержка на сервере — см. NOTES-B.md) ---
   useEffect(() => {
     if (!account || account.banned) return;
