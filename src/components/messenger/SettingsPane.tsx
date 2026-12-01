@@ -875,6 +875,7 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage, o
         </Section>
         <Achievements acc={account} />
         <Section>
+          <Row icon={<Link2 size={17} />} color="#7c5cff" label="Notify" value="Чаты с пользователями Notify" onClick={() => setPage("notify")} />
           <Row icon={<ShoppingBag size={17} />} color="#ff9f0a" label="Магазин" value="Рамки, подарки, мелодии" onClick={() => setShop(true)} />
           <Row icon={<Gift size={17} />} color="#ff2d55" label="Мои подарки" onClick={() => setMyGifts(true)} />
           <Row icon={<MessageSquare size={17} />} color="#0a84ff" label="Мои посты" onClick={() => setMyPosts(true)} />
@@ -889,7 +890,6 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage, o
           <Row icon={<LockKeyhole size={17} />} color="#8e8e93" label="Конфиденциальность и безопасность" onClick={() => setPage("security")} />
           <Row icon={<Database size={17} />} color="#34c759" label="Данные и память" onClick={() => setPage("data")} />
           <Row icon={<Sticker size={17} />} color="#ff2d55" label="Стикеры и эмодзи" onClick={() => setPage("stickers")} />
-          <Row icon={<Link2 size={17} />} color="#7c5cff" label="Notify" value="Чаты с пользователями Notify" onClick={() => setPage("notify")} />
           <Row icon={<Folder size={17} />} color="#3390ec" label="Папки чатов" value={folders.length ? String(folders.length) : undefined} onClick={() => setPage("folders")} />
           <Row icon={<Settings size={17} />} color="#8e8e93" label="Ещё" value="Язык, музыка, иконка" onClick={() => setPage("more")} />
         </Section>
