@@ -29,7 +29,6 @@ import { PromoSheet } from "./PromoSheet";
 import { Achievements } from "./Achievements";
 import { AccountSecurity } from "./AccountSecurity";
 import { DeleteAccount } from "./DeleteAccount";
-import { LoginSecuritySettings } from "./LoginSecuritySettings";
 import { LEGAL_DOCS } from "@/lib/messenger/legal";
 import { AppDownloads } from "./AppDownloads";
 import { AppIconPicker } from "./AppIconPicker";
@@ -39,7 +38,7 @@ import { WalletPage, startTopup } from "./Wallet";
 import { BalanceCard } from "./BalanceCard";
 import { BotsPage } from "./Bots";
 import { UsernamePage } from "./UsernamePage";
-import { ACCENT_CHOICES, FONT_CHOICES, MxTheme, useMxPrefs } from "./prefs";
+import { ACCENT_CHOICES, FONT_CHOICES, MxTheme, THEME_PRESETS, gradientPair, useMxPrefs } from "./prefs";
 import { isHex } from "./color";
 import { MAccount, MChat, MFolder, MFolderType } from "./mtypes";
 
@@ -617,7 +616,6 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
         <div className="mx-scroll flex-1 pt-3 pb-24">
           <Section title="Приватность и защита">
             <Row icon={<LockKeyhole size={17} />} color="#8e8e93" label="Конфиденциальность" onClick={() => setPage("privacy")} />
-            <LoginSecuritySettings />
             <AppLockSettings />
             <AccountSecurity />
             <Row icon={<Smartphone size={17} />} color="#3390ec" label="Устройства" value={sessionCount ? String(sessionCount) : undefined} onClick={() => setPage("devices")} />
@@ -730,6 +728,45 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
                     ))}
                   </div>
                 </div>
+              </div>
+              <div>
+                <p className="mx-muted text-[13px] uppercase tracking-wide px-3 mb-1.5">Цветовая тема</p>
+                <div className="mx-card p-3">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {THEME_PRESETS.map((t) => {
+                      const on = prefs.accent === t.a && prefs.accent2 === t.b;
+                      return (
+                        <button key={t.id} type="button" onClick={() => prefs.setThemePair(t.a, t.b)} className="mx-theme-tile" data-on={on || undefined}>
+                          <span className="mx-theme-sw" style={{ background: `linear-gradient(120deg, ${t.a}, ${t.b})` }}>{on && <Check size={17} color="#fff" />}</span>
+                          <span className="text-[14.5px] font-semibold">{t.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(() => {
+                    const [ca, cb] = gradientPair(prefs.accent, prefs.accent2);
+                    return (
+                      <div className="mx-theme-custom">
+                        <span className="text-[14.5px] font-semibold">Свой градиент</span>
+                        <label className="mx-theme-dot" style={{ background: ca }} aria-label="Первый цвет">
+                          <input type="color" value={ca} onChange={(e) => prefs.setThemePair(e.target.value, prefs.accent2)} />
+                        </label>
+                        <span className="mx-muted">→</span>
+                        <label className="mx-theme-dot" style={{ background: cb }} aria-label="Второй цвет">
+                          <input type="color" value={cb} onChange={(e) => prefs.setAccent2(e.target.value)} />
+                        </label>
+                        <span className="mx-theme-bar" style={{ background: `linear-gradient(120deg, ${ca}, ${cb})` }} />
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div className="mx-card mt-2">
+                  <div className="flex items-center justify-between px-4 py-3.5 gap-4">
+                    <div><p>Цветное сияние на фоне</p><p className="text-[13px] mx-muted">Мягкое свечение цветов темы за списком чатов и в переписке.</p></div>
+                    <Switch on={prefs.aurora} onChange={prefs.setAurora} />
+                  </div>
+                </div>
+                <p className="mx-muted text-[12.5px] px-3 mt-1.5">Цвета темы красят кнопки, пузыри ваших сообщений, значки и фон. Всё меняется сразу.</p>
               </div>
               <div>
                 <p className="mx-muted text-[13px] uppercase tracking-wide px-3 mb-1.5">Акцентный цвет</p>

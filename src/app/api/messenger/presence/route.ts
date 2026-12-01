@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireMessenger } from "@/lib/messenger/server";
 
+import { touchProfile } from "@/lib/messenger/federation";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -18,5 +19,6 @@ export async function POST(req: NextRequest) {
   if (now - (me.account.lastSeenAt ?? 0) >= 20_000) {
     await adminDb().collection("messengerAccounts").doc(me.uid).update({ lastSeenAt: now }).catch(() => {});
   }
+  touchProfile(me.uid); // свежий «в сети» для собеседников из Notify
   return NextResponse.json({ ok: true, at: now });
 }

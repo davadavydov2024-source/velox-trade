@@ -3,7 +3,6 @@
 import { ghostNow } from "./ghost";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { NavigationBar, NavigationBarItem } from "m3you";
 import { Bell, MessageCircle, MessagesSquare, Settings, Users, X } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import { isPushSupported } from "@/lib/webPush";
@@ -18,8 +17,6 @@ import { SettingsPane } from "./SettingsPane";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { AuthScreens, JoinScreen } from "./AuthScreens";
-import { LoginCode } from "./LoginCode";
-import { getDeviceId } from "@/lib/messenger/client";
 import { ContactsPane } from "./ContactsPane";
 import { MiniPlayer, MusicProvider } from "./MusicPlayer";
 import { MessageBanner } from "./MessageBanner";
@@ -48,24 +45,12 @@ export function MessengerApp() {
   const [creator, setCreator] = useState(false);
   const [settingsPage, setSettingsPage] = useState<"notifications" | undefined>(undefined);
   const [pushHint, setPushHint] = useState(false);
-  const [needCode, setNeedCode] = useState(false);
-  const [codeSentTo, setCodeSentTo] = useState<{ bot: boolean; email: string | null } | null>(null);
   const openedFromList = useRef(false);
   const { toast } = useToast();
   const joinHandled = useRef<string | null>(null);
 
   const chatId = sp.get("chat");
   const activeChat = chatId ? chats.find((c) => c.id === chatId) ?? null : null;
-
-  // --- вход с нового устройства: сервер просит код (в бота и/или на почту) ---
-  const sessionChecked = useRef<string | null>(null);
-  useEffect(() => {
-    if (!account || account.banned || !me || sessionChecked.current === me) return;
-    sessionChecked.current = me;
-    mApi<{ needCode?: boolean; sentTo?: { bot: boolean; email: string | null } }>("session", { deviceId: getDeviceId() })
-      .then((r) => { if (r.needCode) { setCodeSentTo(r.sentTo ?? null); setNeedCode(true); } })
-      .catch((e) => { if (e instanceof MApiError && e.data?.needCode) setNeedCode(true); });
-  }, [account, me]);
 
   // --- присутствие: «в сети» (нужна поддержка на сервере — см. NOTES-B.md) ---
   useEffect(() => {
@@ -171,8 +156,6 @@ export function MessengerApp() {
     );
   }
 
-  if (needCode) return <LoginCode sentTo={codeSentTo} onDone={() => { setNeedCode(false); window.location.reload(); }} onLogout={() => { signOut(auth).catch(() => {}); }} />;
-
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "contacts", label: "Контакты", icon: <Users size={20} /> },
     { id: "chats", label: "Чаты", icon: <MessageCircle size={20} /> },
@@ -220,14 +203,22 @@ export function MessengerApp() {
         </div>
 
         <MiniPlayer bottom="calc(80px + env(safe-area-inset-bottom) + 8px)" />
-        <NavigationBar className="mx-m3-nav" aria-label="Разделы MiliGram" value={tab} onValueChange={(v) => { setTab(v as Tab); if (v !== "settings") setSettingsPage(undefined); }}>
+        <nav className="mx-lg-nav" aria-label="Разделы MiliGram">
           {tabs.map((t) => {
+            const on = tab === t.id;
             const icon = t.id === "settings"
               ? <span className="w-6 h-6 inline-flex"><Avatar src={account.photoURL} name={account.displayName} seed={me} size={24} /></span>
               : t.icon;
-            return <NavigationBarItem key={t.id} value={t.id} icon={icon} label={t.label} badge={t.id === "chats" && unread > 0 ? (unread > 99 ? "99+" : unread) : undefined} />;
+            const badge = t.id === "chats" && unread > 0 ? (unread > 99 ? "99+" : unread) : undefined;
+            return (
+              <button key={t.id} type="button" className={`mx-lg-tab ${on ? "on" : ""}`} aria-current={on ? "page" : undefined}
+                onClick={() => { setTab(t.id); if (t.id !== "settings") setSettingsPage(undefined); }}>
+                <span className="mx-lg-ico">{icon}{badge !== undefined && <i className="mx-lg-badge">{badge}</i>}</span>
+                <span className="mx-lg-lbl">{t.label}</span>
+              </button>
+            );
           })}
-        </NavigationBar>
+        </nav>
       </aside>
 
       {/* ---- правая панель: чат ---- */}

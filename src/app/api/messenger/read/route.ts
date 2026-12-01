@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { loadChat, requireMessenger } from "@/lib/messenger/server";
 
+import { fedAfterRead } from "@/lib/messenger/federation";
 export const runtime = "nodejs";
 
 /**
@@ -22,5 +23,6 @@ export async function POST(req: NextRequest) {
   batch.set(db.collection("messengerUserChats").doc(me.uid).collection("chats").doc(loaded.chat.id), { unread: 0, mentions: 0, markedUnread: false }, { merge: true });
   if (b.ghost !== true && b.quiet !== true) batch.update(db.collection("messengerAccounts").doc(me.uid), { lastSeenAt: now });
   await batch.commit();
+  if (b.ghost !== true) await fedAfterRead(loaded.chat as any, me.uid); // «прочитано» уходит в Notify, в режиме призрака — нет
   return NextResponse.json({ ok: true });
 }

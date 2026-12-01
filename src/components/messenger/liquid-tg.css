@@ -89,18 +89,18 @@
 .mx[data-design="tg"] .mx-chat-head.mx-chat-head-tg { background: transparent !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .mx[data-design="tg"] .mx-chat-head .mx-pill-btn.flex-1 { min-height: 48px; }
 
-/* ---------- пузыри: контур, как на скриншоте ---------- */
-.mx[data-design="tg"] .mx-bubble:not(.media):not(.round) {
+/* ---------- пузыри «Контур» (настройка вида пузырей), как на скриншоте Telegram ---------- */
+.mx[data-design="tg"][data-bubble="outline"] .mx-bubble:not(.media):not(.round) {
   background: var(--lg-bubble-bg) !important; color: var(--mx-text) !important;
   border: 1.5px solid var(--lg-bubble-line); border-radius: 22px; padding: 8px 14px 7px;
   box-shadow: none !important;
 }
-.mx[data-design="tg"] .mx-bubble.out:not(.media):not(.round) { background: color-mix(in srgb, var(--mx-accent) 12%, var(--lg-bubble-bg)) !important; }
-.mx[data-design="tg"] .mx-bubble.in.tail:not(.media):not(.round) { border-bottom-left-radius: 7px; }
-.mx[data-design="tg"] .mx-bubble.out.tail:not(.media):not(.round) { border-bottom-right-radius: 7px; }
-.mx[data-design="tg"] .mx-bubble:not(.media):not(.round) .mx-meta { color: var(--mx-muted) !important; opacity: 1; }
-.mx[data-design="tg"] .mx-bubble.media { border-radius: 22px; }
-.mx[data-design="tg"] .mx-bubble .mx-quote { background: color-mix(in srgb, var(--mx-text) 9%, transparent); }
+.mx[data-design="tg"][data-bubble="outline"] .mx-bubble.out:not(.media):not(.round) { background: color-mix(in srgb, var(--mx-accent) 12%, var(--lg-bubble-bg)) !important; }
+.mx[data-design="tg"][data-bubble="outline"] .mx-bubble.in.tail:not(.media):not(.round) { border-bottom-left-radius: 7px; }
+.mx[data-design="tg"][data-bubble="outline"] .mx-bubble.out.tail:not(.media):not(.round) { border-bottom-right-radius: 7px; }
+.mx[data-design="tg"][data-bubble="outline"] .mx-bubble:not(.media):not(.round) .mx-meta { color: var(--mx-muted) !important; opacity: 1; }
+.mx[data-design="tg"][data-bubble="outline"] .mx-bubble.media { border-radius: 22px; }
+.mx[data-design="tg"][data-bubble="outline"] .mx-bubble .mx-quote { background: color-mix(in srgb, var(--mx-text) 9%, transparent); }
 
 /* ---------- поле ввода: скрепка слева, капсула, круглый микрофон/отправка ---------- */
 .mx[data-design="tg"] .mx-lg-round { width: 50px; height: 50px; border-radius: 50%; color: var(--mx-text); transition: transform .15s; }
@@ -138,3 +138,88 @@
 .mx[data-design="tg"] .mx-failed-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12.5px; color: var(--mx-danger); }
 .mx[data-design="tg"] .mx-failed-btn { padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: #fff; background: var(--mx-danger); }
 .mx[data-design="tg"] .mx-failed-btn.ghost { color: var(--mx-danger); background: transparent; border: 1px solid var(--mx-danger); }
+
+/* ======================= СТИЛЬ СТРАНИЦЫ ИНСТРУКЦИИ: цвета берутся из «Цветовой темы» в настройках ======================= */
+.mx[data-design="tg"] {
+  --lg-grad: linear-gradient(120deg, var(--lg-a, #8a6cff) 0%, color-mix(in srgb, var(--lg-a, #8a6cff) 45%, var(--lg-b, #29c4ff)) 50%, var(--lg-b, #29c4ff) 100%);
+  --lg-glow-a: color-mix(in srgb, var(--lg-a, #8a6cff) 34%, transparent);
+  --lg-glow-b: color-mix(in srgb, var(--lg-b, #29c4ff) 22%, transparent);
+  --lg-card: rgba(255, 255, 255, .06);
+  --lg-card-line: rgba(255, 255, 255, .13);
+  --lg-in: rgba(255, 255, 255, .09);
+}
+.mx[data-design="tg"][data-theme="light"] {
+  --lg-glow-a: color-mix(in srgb, var(--lg-a, #8a6cff) 20%, transparent);
+  --lg-glow-b: color-mix(in srgb, var(--lg-b, #29c4ff) 14%, transparent);
+  --lg-card: rgba(255, 255, 255, .72);
+  --lg-card-line: rgba(0, 0, 0, .08);
+  --lg-in: rgba(255, 255, 255, .88);
+}
+
+/* сияние на фоне списка чатов и переписки (можно выключить в настройках) */
+.mx[data-design="tg"][data-aurora="on"] :is(.mx-sidebar, .mx-inbox) {
+  background:
+    radial-gradient(70% 32% at 88% -6%, var(--lg-glow-a), transparent 70%),
+    radial-gradient(55% 28% at -4% 46%, var(--lg-glow-b), transparent 72%),
+    radial-gradient(60% 28% at 104% 102%, var(--lg-glow-a), transparent 70%),
+    var(--mx-bg);
+}
+.mx[data-design="tg"][data-aurora="on"][data-theme="dark"] { --mx-wall-a: color-mix(in srgb, var(--lg-a, #8a6cff) 20%, #070a1c); --mx-wall-b: color-mix(in srgb, var(--lg-b, #29c4ff) 15%, #090c24); --mx-wall-ink: rgba(255, 255, 255, .035); }
+.mx[data-design="tg"][data-aurora="on"][data-theme="light"] { --mx-wall-a: color-mix(in srgb, var(--lg-a, #8a6cff) 15%, #ffffff); --mx-wall-b: color-mix(in srgb, var(--lg-b, #29c4ff) 18%, #ffffff); --mx-wall-ink: rgba(255, 255, 255, .5); }
+
+/* строки чатов: стеклянные карточки как шаги на странице инструкции */
+.mx[data-design="tg"] .mx-inbox .mx-chat-row {
+  margin: 0 12px 6px !important; padding: 10px 12px !important; min-height: 72px; border-radius: 22px !important;
+  background: var(--lg-card); border: 1px solid var(--lg-card-line); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+.mx[data-design="tg"] .mx-inbox .mx-chat-row::after { display: none !important; }
+.mx[data-design="tg"] .mx-inbox .mx-chat-row[data-current] {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--lg-a, #8a6cff) 28%, transparent), color-mix(in srgb, var(--lg-b, #29c4ff) 14%, transparent));
+  border-color: color-mix(in srgb, var(--lg-a, #8a6cff) 55%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 8px 24px color-mix(in srgb, var(--lg-a, #8a6cff) 22%, transparent);
+}
+.mx[data-design="tg"] .mx-badge:not(.muted) { background: var(--lg-grad) !important; color: #fff !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
+
+/* вкладки папок и нижняя панель: активный пункт цветной */
+.mx[data-design="tg"] .mx-folders .mx-folder-tab[data-on] {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--lg-a, #8a6cff) 40%, transparent), color-mix(in srgb, var(--lg-b, #29c4ff) 24%, transparent)), var(--lg-sel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 4px 14px color-mix(in srgb, var(--lg-a, #8a6cff) 28%, transparent);
+}
+.mx[data-design="tg"] .mx-lg-tab.on .mx-lg-ico { width: 34px; height: 34px; border-radius: 12px 12px 12px 4px; color: #fff; background: var(--lg-grad); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 4px 14px color-mix(in srgb, var(--lg-a, #8a6cff) 50%, transparent); }
+.mx[data-design="tg"] .mx-lg-tab.on { background: transparent; box-shadow: none; }
+.mx[data-design="tg"] .mx-lg-tab { gap: 2px; }
+.mx[data-design="tg"] .mx-inbox h1 { position: relative; }
+.mx[data-design="tg"] .mx-inbox h1::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 26px; height: 3px; margin-left: -13px; border-radius: 3px; background: var(--lg-grad); }
+
+/* пузыри (виды «Круглые» и «Стекло»): входящие — стеклянные, ваши — цветной градиент темы */
+.mx[data-design="tg"]:is([data-bubble="round"], [data-bubble="glass"]) .mx-bubble:not(.media):not(.round) {
+  border-radius: 22px; padding: 8px 14px 7px; border: 1px solid var(--lg-card-line);
+}
+.mx[data-design="tg"]:is([data-bubble="round"], [data-bubble="glass"]) .mx-bubble.in:not(.media):not(.round) {
+  background: var(--lg-in) !important; color: var(--mx-text) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16) !important;
+}
+.mx[data-design="tg"]:is([data-bubble="round"], [data-bubble="glass"]) .mx-bubble.out:not(.media):not(.round) {
+  background: linear-gradient(135deg, var(--lg-a, #8a6cff), var(--lg-b, #29c4ff)) !important; color: #fff !important; border-color: rgba(255, 255, 255, .28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 6px 18px color-mix(in srgb, var(--lg-a, #8a6cff) 28%, transparent) !important;
+}
+.mx[data-design="tg"]:is([data-bubble="round"], [data-bubble="glass"]) .mx-bubble.in.tail:not(.media):not(.round) { border-bottom-left-radius: 6px; }
+.mx[data-design="tg"]:is([data-bubble="round"], [data-bubble="glass"]) .mx-bubble.out.tail:not(.media):not(.round) { border-bottom-right-radius: 6px; }
+.mx[data-design="tg"]:is([data-bubble="round"], [data-bubble="glass"]) .mx-bubble.out:not(.media):not(.round) .mx-meta { color: rgba(255, 255, 255, .82) !important; }
+.mx[data-design="tg"]:is([data-bubble="round"], [data-bubble="glass"]) .mx-bubble.out:not(.media):not(.round) a { color: #fff; text-decoration: underline; }
+.mx[data-design="tg"]:is([data-bubble="round"], [data-bubble="glass"]) .mx-bubble.out .mx-quote { background: rgba(255, 255, 255, .18); }
+
+/* кнопка отправки и планировщик берут цвета темы */
+.mx[data-design="tg"] .mx-send-pop { background: linear-gradient(180deg, rgba(255, 255, 255, .36), rgba(255, 255, 255, 0) 52%), var(--lg-grad) !important; box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .7), 0 8px 22px color-mix(in srgb, var(--lg-a, #8a6cff) 50%, transparent) !important; }
+.mx[data-design="tg"] .mx-sch-go { background: linear-gradient(180deg, rgba(255, 255, 255, .36), rgba(255, 255, 255, 0) 52%), var(--lg-grad); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .7), 0 8px 22px color-mix(in srgb, var(--lg-a, #8a6cff) 45%, transparent); }
+.mx[data-design="tg"] .mx-sch-go:disabled { background: color-mix(in srgb, var(--mx-text) 9%, transparent); box-shadow: none; }
+.mx[data-design="tg"] .mx-sch-chip[data-on] { border-color: var(--lg-a, #8a6cff); background: color-mix(in srgb, var(--lg-a, #8a6cff) 20%, transparent); }
+
+/* выбор цветовой темы в настройках */
+.mx .mx-theme-tile { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 16px; text-align: left; background: color-mix(in srgb, var(--mx-text) 6%, transparent); border: 1.5px solid transparent; transition: border-color .2s, transform .15s; }
+.mx .mx-theme-tile:active { transform: scale(.97); }
+.mx .mx-theme-tile[data-on] { border-color: var(--mx-text); }
+.mx .mx-theme-sw { width: 34px; height: 34px; flex: none; border-radius: 12px 12px 12px 4px; display: grid; place-items: center; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
+.mx .mx-theme-custom { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, var(--mx-text) 6%, transparent); }
+.mx .mx-theme-dot { position: relative; width: 32px; height: 32px; flex: none; border-radius: 50%; overflow: hidden; border: 2px solid var(--mx-line); cursor: pointer; }
+.mx .mx-theme-dot input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.mx .mx-theme-bar { flex: 1; height: 8px; border-radius: 8px; }

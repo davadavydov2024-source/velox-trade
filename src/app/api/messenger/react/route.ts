@@ -5,6 +5,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { fail, loadChat, requireMessenger } from "@/lib/messenger/server";
 import { ALLOWED_REACTIONS } from "@/lib/messenger/types";
 
+import { fedAfterReact } from "@/lib/messenger/federation";
 export const runtime = "nodejs";
 
 /** POST { chatId, msgId, emoji } — поставить/убрать свою реакцию (повторный вызов снимает). */
@@ -30,5 +31,6 @@ export async function POST(req: NextRequest) {
     return has ? "removed" : "added";
   });
   if (!result) return fail("Сообщение не найдено", 404);
+  await fedAfterReact(loaded.chat as any, me.uid, b.msgId, result === "added" ? emoji : null);
   return NextResponse.json({ ok: true, result });
 }

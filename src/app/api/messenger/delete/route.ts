@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { canDo, fail, loadChat, requireMessenger } from "@/lib/messenger/server";
 
+import { fedAfterDelete } from "@/lib/messenger/federation";
 export const runtime = "nodejs";
 
 /**
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
   const removed: string[] = [];
   let denied = 0;
   let lastGone = false;
+  const own: string[] = [];
 
   for (const s of snaps) {
     const m = s.data();
@@ -44,6 +46,7 @@ export async function POST(req: NextRequest) {
     if (m.from !== me.uid && !isMod) { denied++; continue; }
     batch.update(s.ref, { deletedForAll: true, text: FieldValue.delete(), mediaUrl: FieldValue.delete(), mediaUrls: FieldValue.delete(), poll: FieldValue.delete(), sticker: FieldValue.delete(), reactions: {} });
     removed.push(s.id);
+    if (m.from === me.uid) own.push(s.id);
     if (chat.lastMessage?.at === m.createdAt) lastGone = true;
   }
   if (removed.length === 0) return denied > 0 ? fail("Нет прав удалить эти сообщения для всех", 403) : fail("Сообщения не найдены", 404);
@@ -54,5 +57,6 @@ export async function POST(req: NextRequest) {
     if (lastGone) upd["lastMessage.text"] = "Сообщение удалено";
     await chatRef.update(upd);
   }
+  if (b.forMe !== true && own.length) await fedAfterDelete(chat as any, me.uid, own);
   return NextResponse.json({ ok: true, deleted: removed.length, denied });
 }

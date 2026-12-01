@@ -4,6 +4,7 @@ import { HANDLE_RE } from "@/lib/messenger/server";
 import { STATUS_EMOJIS, isPremium } from "@/lib/messenger/premium";
 import { fail, isOwnMediaUrl, requireMessenger } from "@/lib/messenger/server";
 
+import { touchProfile } from "@/lib/messenger/federation";
 export const runtime = "nodejs";
 
 /** POST { displayName?, bio?, photoURL?, showLastSeen?, birthday? (ММ-ДД), privacy?: { whoCanMessage, whoCanAddToGroups } (everyone|nobody) } — изменить свой профиль мессенджера. */
@@ -102,5 +103,6 @@ export async function POST(req: NextRequest) {
   }
   if (Object.keys(upd).length === 0) return fail("Нечего менять");
   await adminDb().collection("messengerAccounts").doc(me.uid).update(upd);
+  touchProfile(me.uid);
   return NextResponse.json({ ok: true });
 }

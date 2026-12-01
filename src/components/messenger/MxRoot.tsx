@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { generateM3Theme } from "m3you";
 import "m3you/styles.css";
 import { useViewportHeight } from "./hooks";
-import { FONT_CHOICES, useMxPrefs } from "./prefs";
+import { FONT_CHOICES, useMxPrefs, gradientPair } from "./prefs";
 import "./messenger.css";
 import "./workspace.css";
 import "./chat-polish.css";
@@ -39,6 +39,8 @@ export function MxRoot({ children }: { children: ReactNode }) {
   }, []);
   const theme = useMxPrefs((s) => s.theme);
   const accent = useMxPrefs((s) => s.accent);
+  const accent2 = useMxPrefs((s) => s.accent2);
+  const aurora = useMxPrefs((s) => s.aurora);
   const textSize = useMxPrefs((s) => s.textSize);
   const bubbleStyle = useMxPrefs((s) => s.bubbleStyle);
   const fontId = useMxPrefs((s) => s.font);
@@ -100,10 +102,13 @@ export function MxRoot({ children }: { children: ReactNode }) {
   }, [resolved, accent, m3Tokens]);
 
   const style: Record<string, string> = { "--mx-font": `${textSize}px`, ...m3Tokens };
+  const [lgA, lgB] = gradientPair(accent, accent2);
+  style["--lg-a"] = lgA;
+  style["--lg-b"] = lgB;
   if (fontDef?.css) style.fontFamily = fontDef.css;
 
   return (
-    <div id="mx-root" className="mx mx-root" data-theme={mounted ? resolved : "dark"} data-design="tg" data-md="3" data-bubble={bubbleStyle} data-accent={accent ? "custom" : undefined} style={style as React.CSSProperties}>
+    <div id="mx-root" className="mx mx-root" data-theme={mounted ? resolved : "dark"} data-design="tg" data-md="3" data-aurora={aurora ? "on" : "off"} data-bubble={bubbleStyle} data-accent={accent ? "custom" : undefined} style={style as React.CSSProperties}>
       {children}
     </div>
   );

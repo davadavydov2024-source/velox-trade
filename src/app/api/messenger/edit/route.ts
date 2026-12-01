@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { fail, loadChat, previewOf, requireMessenger } from "@/lib/messenger/server";
 import { MAX_MESSAGE_TEXT } from "@/lib/messenger/types";
 
+import { fedAfterEdit } from "@/lib/messenger/federation";
 export const runtime = "nodejs";
 
 /** POST { chatId, msgId, text } — изменить СВОЁ текстовое сообщение (подпись к фото тоже). */
@@ -23,7 +24,9 @@ export async function POST(req: NextRequest) {
   if (!m || m.deletedForAll) return fail("Сообщение не найдено", 404);
   if (m.from !== me.uid) return fail("Можно менять только свои сообщения", 403);
   if (!["text", "image"].includes(m.kind)) return fail("Это сообщение нельзя изменить");
-  await ref.update({ text, editedAt: Date.now() });
+  const editedAt = Date.now();
+  await ref.update({ text, editedAt });
+  await fedAfterEdit(loaded.chat as any, me.uid, b.msgId, editedAt);
   if (loaded.chat.lastMessage?.at === m.createdAt && loaded.chat.lastMessage?.from === me.uid) {
     await chatRef.update({ "lastMessage.text": previewOf(m.kind, text) });
   }
