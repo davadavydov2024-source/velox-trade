@@ -17,7 +17,8 @@ export async function GET(req: NextRequest) {
   const [links, reqs] = await Promise.all([linksOf(me.uid), adminDb().collection("federationRequests").where("uid", "==", me.uid).where("status", "==", "pending").limit(50).get()]);
   const now = Date.now();
   const live = reqs.docs.filter((d) => d.data().expiresAt > now);
-  const names = await adminDb().getAll(...links.map((l) => adminDb().collection("messengerAccounts").doc(shadowUid(l.notifyId))));
+  // getAll() без аргументов в Firestore падает — а пока связей нет, список пуст
+  const names = links.length ? await adminDb().getAll(...links.map((l) => adminDb().collection("messengerAccounts").doc(shadowUid(l.notifyId)))) : [];
   return NextResponse.json({
     enabled: true, myId: me.uid,
     links: links.map((l, i) => ({ notifyId: l.notifyId, chatId: l.chatId, name: names[i].data()?.displayName ?? `Notify ${l.notifyId}`, since: l.createdAt })),
