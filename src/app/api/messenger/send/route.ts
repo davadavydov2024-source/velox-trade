@@ -11,6 +11,7 @@ import { AI_UID, aiHandle } from "@/lib/messenger/aibot";
 import { isBotUid, runBot } from "@/lib/messenger/bots";
 import { SUPPORT_UID, onSupportMessage } from "@/lib/messenger/support";
 
+import { fedAfterSend } from "@/lib/messenger/federation";
 export const runtime = "nodejs";
 
 const NEED: Record<string, Action> = { text: "sendMessages", image: "sendMedia", voice: "sendMedia", videoNote: "sendMedia", file: "sendMedia", sticker: "sendStickers", poll: "sendPolls" };
@@ -126,6 +127,7 @@ export async function POST(req: NextRequest) {
     throw e;
   }
   await markFreeReply(chat, me);
+  if (chat.type === "dm") await fedAfterSend(chat as any, me.uid, id); // диалог с Notify: передаём сообщение собеседнику
   // бот знакомств: отвечает на текст пользователя (сбой бота не ломает отправку)
   if (chat.type === "dm" && chat.members.includes(DATING_UID) && me.uid !== DATING_UID && (kind === "text" ? !!text : kind === "image" && !!mediaUrl)) {
     try { if (kind === "image") await datingPhoto(me.uid, mediaUrl!); else await datingHandle(me.uid, text); } catch (e) { console.error("dating bot error:", e); }

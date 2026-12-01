@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { Eye, AtSign, Cake, Megaphone, Phone, X, Bell, Camera, Check, ChevronRight, Database, Folder, Keyboard, Languages, LockKeyhole, LogOut, Settings, Smartphone, Sticker, Trash2, Plus, Laptop, Download, Star, Gift, Shield, FileText, Music2, Hash, Pencil, MessageSquare, ShoppingBag, Bot } from "lucide-react";
+import { Eye, AtSign, Cake, Megaphone, Phone, X, Bell, Camera, Check, ChevronRight, Database, Folder, Keyboard, Languages, LockKeyhole, LogOut, Settings, Smartphone, Sticker, Trash2, Plus, Laptop, Download, Star, Gift, Shield, FileText, Music2, Hash, Pencil, MessageSquare, ShoppingBag, Bot, Link2 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import { useToast } from "@/lib/toastContext";
 import { PushToggleCard } from "@/components/PushToggleCard";
@@ -38,11 +38,12 @@ import { WalletPage, startTopup } from "./Wallet";
 import { BalanceCard } from "./BalanceCard";
 import { BotsPage } from "./Bots";
 import { UsernamePage } from "./UsernamePage";
-import { ACCENT_CHOICES, FONT_CHOICES, MxTheme, THEME_PRESETS, gradientPair, useMxPrefs } from "./prefs";
+import { NotifyPage } from "./NotifyPage";
+import { ACCENT_CHOICES, FONT_CHOICES, MxTheme, useMxPrefs } from "./prefs";
 import { isHex } from "./color";
 import { MAccount, MChat, MFolder, MFolderType } from "./mtypes";
 
-export type Page = null | "notifications" | "data" | "privacy" | "general" | "folders" | "stickers" | "devices" | "language" | "hotkeys" | "premium" | "admin" | "docs" | "wallet" | "music" | "usernames" | "appicon" | "bots" | "username" | "security" | "more";
+export type Page = null | "notifications" | "data" | "privacy" | "general" | "folders" | "stickers" | "devices" | "language" | "hotkeys" | "premium" | "admin" | "docs" | "wallet" | "music" | "usernames" | "appicon" | "bots" | "username" | "security" | "more" | "notify";
 
 function Row({ icon, color, label, value, onClick, right }: { icon: ReactNode; color: string; label: string; value?: string; onClick?: () => void; right?: ReactNode }) {
   return (
@@ -523,7 +524,7 @@ function PremiumPage({ onBack, account }: { onBack: () => void; account: MAccoun
   );
 }
 
-export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }: { me: string; account: MAccount; folders: MFolder[]; onLoggedOut: () => void; initialPage?: Page }) {
+export function SettingsPane({ me, account, folders, onLoggedOut, initialPage, onOpenChat }: { me: string; account: MAccount; folders: MFolder[]; onLoggedOut: () => void; initialPage?: Page; onOpenChat?: (chatId: string) => void }) {
   const { toast } = useToast();
   const { logout } = useAuth();
   const prefs = useMxPrefs();
@@ -580,6 +581,7 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
 
   if (page === "folders") return <div className="flex flex-col h-full"><FoldersPage folders={folders} onBack={back} /></div>;
   if (page === "appicon") return <AppIconPicker onBack={back} />;
+  if (page === "notify") return <div className="flex flex-col h-full"><NotifyPage onBack={back} onOpenChat={onOpenChat} /></div>;
   if (page === "devices") return <div className="flex flex-col h-full"><DevicesPage onBack={back} /></div>;
   if (page === "docs") {
     const docs: [string, string, string][] = [...LEGAL_DOCS.map((d): [string, string, string] => [`/m/legal/${d.slug}`, d.title, d.short]), ["/premium-terms", "Условия подписки Mili Premium", "Оплата, срок действия и возврат"]];
@@ -728,45 +730,6 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
                     ))}
                   </div>
                 </div>
-              </div>
-              <div>
-                <p className="mx-muted text-[13px] uppercase tracking-wide px-3 mb-1.5">Цветовая тема</p>
-                <div className="mx-card p-3">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {THEME_PRESETS.map((t) => {
-                      const on = prefs.accent === t.a && prefs.accent2 === t.b;
-                      return (
-                        <button key={t.id} type="button" onClick={() => prefs.setThemePair(t.a, t.b)} className="mx-theme-tile" data-on={on || undefined}>
-                          <span className="mx-theme-sw" style={{ background: `linear-gradient(120deg, ${t.a}, ${t.b})` }}>{on && <Check size={17} color="#fff" />}</span>
-                          <span className="text-[14.5px] font-semibold">{t.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {(() => {
-                    const [ca, cb] = gradientPair(prefs.accent, prefs.accent2);
-                    return (
-                      <div className="mx-theme-custom">
-                        <span className="text-[14.5px] font-semibold">Свой градиент</span>
-                        <label className="mx-theme-dot" style={{ background: ca }} aria-label="Первый цвет">
-                          <input type="color" value={ca} onChange={(e) => prefs.setThemePair(e.target.value, prefs.accent2)} />
-                        </label>
-                        <span className="mx-muted">→</span>
-                        <label className="mx-theme-dot" style={{ background: cb }} aria-label="Второй цвет">
-                          <input type="color" value={cb} onChange={(e) => prefs.setAccent2(e.target.value)} />
-                        </label>
-                        <span className="mx-theme-bar" style={{ background: `linear-gradient(120deg, ${ca}, ${cb})` }} />
-                      </div>
-                    );
-                  })()}
-                </div>
-                <div className="mx-card mt-2">
-                  <div className="flex items-center justify-between px-4 py-3.5 gap-4">
-                    <div><p>Цветное сияние на фоне</p><p className="text-[13px] mx-muted">Мягкое свечение цветов темы за списком чатов и в переписке.</p></div>
-                    <Switch on={prefs.aurora} onChange={prefs.setAurora} />
-                  </div>
-                </div>
-                <p className="mx-muted text-[12.5px] px-3 mt-1.5">Цвета темы красят кнопки, пузыри ваших сообщений, значки и фон. Всё меняется сразу.</p>
               </div>
               <div>
                 <p className="mx-muted text-[13px] uppercase tracking-wide px-3 mb-1.5">Акцентный цвет</p>
@@ -926,6 +889,7 @@ export function SettingsPane({ me, account, folders, onLoggedOut, initialPage }:
           <Row icon={<LockKeyhole size={17} />} color="#8e8e93" label="Конфиденциальность и безопасность" onClick={() => setPage("security")} />
           <Row icon={<Database size={17} />} color="#34c759" label="Данные и память" onClick={() => setPage("data")} />
           <Row icon={<Sticker size={17} />} color="#ff2d55" label="Стикеры и эмодзи" onClick={() => setPage("stickers")} />
+          <Row icon={<Link2 size={17} />} color="#7c5cff" label="Notify" value="Чаты с пользователями Notify" onClick={() => setPage("notify")} />
           <Row icon={<Folder size={17} />} color="#3390ec" label="Папки чатов" value={folders.length ? String(folders.length) : undefined} onClick={() => setPage("folders")} />
           <Row icon={<Settings size={17} />} color="#8e8e93" label="Ещё" value="Язык, музыка, иконка" onClick={() => setPage("more")} />
         </Section>

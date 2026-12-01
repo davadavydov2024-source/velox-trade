@@ -13,7 +13,7 @@ import { ScheduleSheet } from "./ScheduleSheet";
 import { useToast } from "@/lib/toastContext";
 import { mApi, mUpload, MApiError } from "./api";
 import { GiveawaySheet } from "./Giveaway";
-import { Avatar, MenuList, Sheet, TagChip, VerifiedBadge, VerifyMark, Spinner, TypingDots, StreakBadge } from "./ui";
+import { Avatar, MenuList, Sheet, TagChip, VerifiedBadge, VerifyMark, Spinner, TypingDots, StreakBadge, NotifyChip } from "./ui";
 import { StatusBadge } from "./StatusBadge";
 import { MessageRow } from "./MessageBubble";
 import { EmptyChatGreeting } from "./EmptyChatGreeting";
@@ -716,6 +716,7 @@ export function ChatView({
                 <p className="font-bold truncate flex items-center justify-center gap-1 text-[16.5px] leading-tight">
                   {title}
                   <VerifyMark acc={chat.type === "dm" ? peer : chat} size={16} /><TagChip acc={chat.type === "dm" ? peer : chat} />{chat.type === "dm" && <StatusBadge acc={peer} />}
+                  {chat.fed?.peer === "notify" && <NotifyChip />}
                   {chat.type === "dm" && <StreakBadge count={chat.streak?.count ?? 0} size={14} />}
                   {muted && <BellOff size={13} className="mx-muted shrink-0" />}
                 </p>
@@ -726,7 +727,7 @@ export function ChatView({
               </div>
             </button>
             <button onClick={() => setInfo(true)} className="shrink-0 rounded-full overflow-hidden" aria-label="Профиль" style={{ border: "2px solid rgba(255,255,255,0.18)" }}>
-              <Avatar src={photo} name={title} seed={chat.type === "dm" ? peerUid(chat, me) : chat.id} size={44} online={online}>{saved ? "🔖" : undefined}</Avatar>
+              <Avatar src={photo} name={title} seed={chat.type === "dm" ? peerUid(chat, me) : chat.id} size={44} online={online} notify={chat.fed?.peer === "notify"}>{saved ? "🔖" : undefined}</Avatar>
             </button>
             {canCall && (
               <button onClick={() => call.start(chat.id)} disabled={call.busy} className="mx-pill-btn w-11 h-11 shrink-0 disabled:opacity-50" aria-label="Позвонить"><Phone size={20} /></button>

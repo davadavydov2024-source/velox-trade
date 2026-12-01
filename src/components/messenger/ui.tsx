@@ -13,6 +13,7 @@ export function Avatar({
   size = 48,
   online,
   ring,
+  notify,
   children,
 }: {
   src?: string | null;
@@ -21,6 +22,7 @@ export function Avatar({
   size?: number;
   online?: boolean;
   ring?: "unseen" | "seen";
+  notify?: boolean; // собеседник из Notify — цветная обводка аватарки
   children?: ReactNode;
 }) {
   const [bad, setBad] = useState(false);
@@ -28,7 +30,7 @@ export function Avatar({
   const inner = (
     <div
       className="mx-av relative rounded-full overflow-hidden flex items-center justify-center text-white font-semibold shrink-0 select-none"
-      style={{ width: size, height: size, background: src && !bad ? "var(--mx-surface2)" : `linear-gradient(135deg, ${c1}, ${c2})`, fontSize: size * 0.38 }}
+      style={{ width: size, height: size, background: src && !bad ? "var(--mx-surface2)" : `linear-gradient(135deg, ${c1}, ${c2})`, fontSize: size * 0.38, ...(notify ? { boxShadow: "0 0 0 2px var(--mx-bg), 0 0 0 4px #7c5cff" } : {}) }}
     >
       {src && !bad ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -55,6 +57,11 @@ export function Avatar({
       )}
     </div>
   );
+}
+
+/** Метка «Notify» рядом с именем собеседника из Notify. */
+export function NotifyChip() {
+  return <span className="shrink-0 rounded-full px-1.5 text-[10.5px] font-semibold leading-[16px] text-white" style={{ background: "linear-gradient(135deg,#7c5cff,#22d3ee)" }} title="Пользователь Notify">Notify</span>;
 }
 
 /** Галочка в стиле Telegram: «рифлёная» печать с белой галочкой. kind: verified / official / major / trusted. */

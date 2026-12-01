@@ -59,6 +59,7 @@ export interface MessengerChat {
   type: ChatType;
   call?: ChatCall; // текущий/последний голосовой звонок (только личные чаты)
   members: string[];
+  fed?: { peer: string; notifyId: string; lastInNotifyId?: string }; // диалог с пользователем Notify (связь miligram ↔ Notify)
   admins: string[];
   title?: string;
   photoURL?: string | null;

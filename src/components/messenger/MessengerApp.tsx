@@ -199,7 +199,7 @@ export function MessengerApp() {
             />
           )}
           {tab === "contacts" && <ContactsPane me={me} chats={chats} onOpenChat={(id) => { setTab("chats"); openChat(id); }} onNewChat={() => setNewChat(true)} />}
-          {tab === "settings" && <SettingsPane key={settingsPage ?? "root"} me={me} account={account} folders={folders} initialPage={settingsPage} onLoggedOut={() => router.replace("/m")} />}
+          {tab === "settings" && <SettingsPane key={settingsPage ?? "root"} me={me} account={account} folders={folders} initialPage={settingsPage} onOpenChat={(id) => { setTab("chats"); openChat(id); }} onLoggedOut={() => router.replace("/m")} />}
         </div>
 
         <MiniPlayer bottom="calc(80px + env(safe-area-inset-bottom) + 8px)" />

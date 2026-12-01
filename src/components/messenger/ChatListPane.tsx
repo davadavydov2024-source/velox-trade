@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { Bookmark, Archive, Trash2, BellOff, Bell, Camera, ChevronDown, ChevronRight, Check, CheckCheck, Folder, Pin, PinOff, Search, SquarePen, X, CheckCheck as ReadIcon } from "lucide-react";
 import { useToast } from "@/lib/toastContext";
 import { mApi, MApiError } from "./api";
-import { Avatar, MenuList, Sheet, TagChip, VerifiedBadge, VerifyMark, TypingDots, StreakBadge } from "./ui";
+import { Avatar, MenuList, Sheet, TagChip, VerifiedBadge, VerifyMark, TypingDots, StreakBadge, NotifyChip } from "./ui";
 import { StatusBadge } from "./StatusBadge";
 import { FAB } from "m3you";
 import { SwipeRow, SwipeAction } from "./SwipeRow";
@@ -194,7 +194,7 @@ export function ChatListPane({
       >
         <div className={`mx-chat-row flex items-center gap-3 px-4 py-3 ${editMode && selected.has(c.id) ? "sel" : ""}`} data-current={activeId === c.id ? "" : undefined}>
           <div className={`mx-av-sel ${editMode && selected.has(c.id) ? "on" : ""}`}>
-            {saved ? <span className="rounded-full flex items-center justify-center text-white" style={{ background: "#4aa3f0", width: 62, height: 62 }}><Bookmark size={28} fill="#fff" /></span> : <Avatar src={chatPhoto(c, me, accounts)} name={title} seed={c.type === "dm" ? peerUid(c, me) : c.id} size={62} online={!editMode && isOnline(peer, now)}>
+            {saved ? <span className="rounded-full flex items-center justify-center text-white" style={{ background: "#4aa3f0", width: 62, height: 62 }}><Bookmark size={28} fill="#fff" /></span> : <Avatar src={chatPhoto(c, me, accounts)} name={title} seed={c.type === "dm" ? peerUid(c, me) : c.id} size={62} online={!editMode && isOnline(peer, now)} notify={c.fed?.peer === "notify"}>
               {undefined}
             </Avatar>}
             <span className="mx-av-check"><Check size={13} strokeWidth={3.5} /></span>
@@ -203,6 +203,7 @@ export function ChatListPane({
             <div className="flex items-center gap-1.5">
               <p className="mx-chat-name truncate text-[17px] flex items-center gap-1" style={{ fontWeight: 700 }}>
                 {title} <VerifyMark acc={c.type === "dm" ? peer : c} size={15} /><TagChip acc={c.type === "dm" ? peer : c} /><StatusBadge acc={peer} size={14} />
+                {c.fed?.peer === "notify" && <NotifyChip />}
                 {c.type === "dm" && <StreakBadge count={c.streak?.count ?? 0} size={13} />}
               </p>
               {muted && <BellOff size={13} className="mx-muted shrink-0" />}
