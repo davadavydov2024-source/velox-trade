@@ -472,13 +472,29 @@ async function buildAndSend(job: Job): Promise<void> {
     const { size, mime } = await uploadFromUrl(job.notifyId, job.uid, assetId, urls[i]);
     attachments.push({ assetId, kind: kindOf(urls[i]), size, mime, ...(m.width ? { width: m.width } : {}), ...(m.height ? { height: m.height } : {}), ...(m.duration ? { duration: m.duration } : {}), ...(Array.isArray(m.waveform) ? { waveform: m.waveform } : {}), ...(m.kind === "file" && m.fileName ? { name: m.fileName } : {}) });
   }
-  if (!text && !attachments.length) return; // опрос, подарок и т.п. в Notify не уходят
+  // У Notify нет событий для опросов, подарков и векторных стикеров — отправляем их обычным текстом, чтобы собеседник видел суть
+  let outText = text, outEntities = entities;
+  const fallback = fallbackText(m, text, attachments.length > 0);
+  if (fallback) { outText = fallback; outEntities = []; }
+  if (!outText && !attachments.length) return;
   let replyTo: { origin: string; id: string } | null = null;
   if (m.replyTo?.msgId) replyTo = refForOutgoing((await col.doc(m.replyTo.msgId).get()).data(), m.replyTo.msgId);
   await fedCall("/events", {
-    ...base, type: "message.created", messageId: job.msgId, text, ...(entities.length ? { entities } : {}), ...(replyTo ? { replyTo } : {}),
+    ...base, type: "message.created", messageId: job.msgId, text: outText, ...(outEntities.length ? { entities: outEntities } : {}), ...(replyTo ? { replyTo } : {}),
     ...(m.silent ? { silent: true } : {}), ...(attachments.length ? { attachments } : {}), ...(m.forwardedFrom ? { forwarded: true } : {}), sentAt: new Date(m.createdAt).toISOString(),
   });
+}
+
+/** Текстовая замена для сообщений, которые Notify не умеет показывать как есть. null — отправлять как обычно. */
+function fallbackText(m: FirebaseFirestore.DocumentData, plain: string, hasAttachments: boolean): string | null {
+  if (m.kind === "poll" && m.poll) {
+    const opts = (m.poll.options as { text: string }[]).map((o, i) => `${i + 1}. ${o.text}`).join("\n");
+    return `📊 Опрос: ${m.poll.question}\n${opts}\n(голосовать можно в miligram)`.slice(0, MAX_MESSAGE_TEXT);
+  }
+  if (m.kind === "gift") return `🎁 Подарок${plain ? `: ${plain}` : ""}`.slice(0, MAX_MESSAGE_TEXT);
+  if (m.kind === "giveaway" && m.giveaway) return `🎁 Розыгрыш: ${m.giveaway.title}${m.giveaway.prize ? `\nПриз: ${m.giveaway.prize}` : ""}`.slice(0, MAX_MESSAGE_TEXT);
+  if (m.kind === "sticker" && !hasAttachments) return `${m.sticker?.emoji ?? "🖼"} Стикер`;
+  return null;
 }
 
 async function runJob(job: Job): Promise<"done" | "retry" | "drop"> {
